@@ -68,12 +68,13 @@ def cmd_serve(args) -> int:
     cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
     if dev_port:
         serve(app, "127.0.0.1", int(dev_port), local=False)
-    elif cert and key:
+    elif cert and key and Path(cert).is_file() and Path(key).is_file():
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(cert, key)
         serve(app, env("SAVEPOINTS_PUBLIC_BIND", "0.0.0.0"), public_port, local=False, ssl_context=ctx)
     else:
+        # also the first start on the tablet, before the certificate exists: the tablet view works
         logging.warning("no TLS certificate: the parents' app is disabled (SAVEPOINTS_TLS_CERT / SAVEPOINTS_TLS_KEY)")
     notifier.start()
     stop = threading.Event()

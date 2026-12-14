@@ -59,7 +59,13 @@ Tests: `cd apps/todo/server && python3 -m unittest discover -s tests -t .`
 
 ## Deploy on the tablet
 
-1. Copy the repository to `/home/home/savepoints`.
-2. `sudo CLOUDFLARE_API_TOKEN=… sh apps/todo/deploy/install.sh` (packages, certificate, service).
+1. From a checkout on a computer of the house: `sh apps/todo/deploy/push.sh` copies the committed
+   files to `/home/home/savepoints` (the tablet has no git) and keeps the previous copy.
+2. On the tablet: `sudo sh ~/savepoints/apps/todo/deploy/install.sh` (packages, service, and the
+   certificate when the token is there). Run it again after each `push.sh`. Without a certificate
+   the tablet view already works; the parents' app comes with the certificate.
+   The Cloudflare token (Zone › DNS › Edit) lives only on the tablet, in
+   `/etc/savepoints/cloudflare.ini`. `deploy/handoff.py` brings it there sealed: `key` on the
+   tablet, `seal` where the token is, `open` on the tablet, then `install.sh` again.
 3. Add the view to maison-kiosk: [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
 4. Pair the phones: `python3 -m savepoints_todo pair`.
