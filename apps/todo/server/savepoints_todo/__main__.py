@@ -51,7 +51,13 @@ def cmd_serve(args) -> int:
     notifier = Notifier(db, vapid)
     host = env("SAVEPOINTS_HOST", "localhost")
     public_port = int(env("SAVEPOINTS_PUBLIC_PORT", "443"))
-    public_url = f"https://{host}" + ("" if public_port == 443 else f":{public_port}")
+    dev_port = env("SAVEPOINTS_DEV_HTTP_PORT")
+    if dev_port:
+        # Local testing only: browsers treat http://localhost as secure, so the PWA, its service
+        # worker and push notifications work without a certificate. Bound to the loopback.
+        public_url = f"http://localhost:{dev_port}"
+    else:
+        public_url = f"https://{host}" + ("" if public_port == 443 else f":{public_port}")
     app = App(
         db, public_url=public_url,
         static_pwa=APP_ROOT / "pwa", static_kiosk=APP_ROOT / "kiosk", static_vendor=REPO_ROOT / "packages/web-vendor",
@@ -60,7 +66,9 @@ def cmd_serve(args) -> int:
     )
     serve(app, "127.0.0.1", int(env("SAVEPOINTS_LOCAL_PORT", "8081")), local=True)
     cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
-    if cert and key:
+    if dev_port:
+        serve(app, "127.0.0.1", int(dev_port), local=False)
+    elif cert and key:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(cert, key)
@@ -81,7 +89,7 @@ def cmd_pair(args) -> int:
     with urllib.request.urlopen(req, timeout=5) as r:
         data = json.load(r)
     print("Un QR code s'affiche sur la tablette pendant 10 minutes (vue Todo).")
-    print("Ou ouvre ce lien sur le téléphone :", data["url"])
+    print("Lien d'appairage :", data["url"])
     return 0
 
 

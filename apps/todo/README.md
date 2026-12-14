@@ -24,19 +24,20 @@ apps/todo/
 - **Web Push** is implemented in `webpush.py` (RFC 8291 + RFC 8292) because `pywebpush` is not
   packaged in Debian 13; the encryption is tested against the RFC's own test vector.
 
-## Develop
+## Run it locally
 
 ```sh
-cd apps/todo/server
-python3 -m unittest discover -s tests -t .                      # tests
-SAVEPOINTS_DATA=/tmp/sp SAVEPOINTS_DEV_NOW=2026-12-14T07:20 python3 -m savepoints_todo serve
-cd ../kiosk/dev && python3 -m http.server 8080 --bind 127.0.0.1  # kiosk harness on :8080
+apps/todo/dev.sh                    # real clock
+apps/todo/dev.sh 2026-12-14T07:20   # fake clock: a Monday, during the morning slot
 ```
 
-`SAVEPOINTS_DEV_NOW` shifts the clock, to see a slot running. For the PWA locally, give a
-self-signed certificate with `SAVEPOINTS_TLS_CERT`/`SAVEPOINTS_TLS_KEY` and
-`SAVEPOINTS_PUBLIC_PORT=8443` (service workers and push need a trusted certificate, so they only
-work on the real host).
+- Tablet view (in a harness that mimics maison-kiosk): http://127.0.0.1:8080
+- Parents' app: http://localhost:8090. Browsers treat `localhost` as secure, so the service
+  worker, "Install app" and push notifications work there without a certificate.
+- The script prints a pairing link; `python3 -m savepoints_todo pair` (in `server/`) makes a new one.
+- Data in `/tmp/savepoints-dev`: delete the folder to start over.
+
+Tests: `cd apps/todo/server && python3 -m unittest discover -s tests -t .`
 
 ## Deploy on the tablet
 
