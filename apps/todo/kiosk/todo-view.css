@@ -38,9 +38,10 @@
 .sp-stage[data-mood="pensive"] { background-color: #e3e6fb; }
 .sp-stage[data-mood="sad"] { background-color: #d9e5f1; }
 
-.sp-mascot { width: min(88%, 520px); }
-.sp-mascot.sp-3d { aspect-ratio: 1 / 1; max-height: 70vh; }
-.sp-mascot svg { width: 100%; height: auto; overflow: visible; display: block; }
+/* Pistache: her live canvas when it runs (.sp-3d), her picture otherwise. Same square either way. */
+.sp-mascot { width: min(88%, 520px, 70vh); aspect-ratio: 1 / 1; }
+.sp-still { display: block; width: 100%; height: 100%; object-fit: contain; }
+.sp-3d .sp-still { display: none; }
 .sp-name { font-size: 34px; font-weight: 800; margin-top: 4px; }
 .sp-bubble {
   position: relative; max-width: 88%; margin-bottom: 8px;
@@ -54,38 +55,13 @@
   border: 12px solid transparent; border-top-color: #fff; border-bottom: 0;
 }
 
-/* SVG parts: every mood shows its own pieces */
-.mz-fur, .mz-furry { filter: hue-rotate(var(--hue-shift, 0deg)); }
-.mz [class^="mz-fx"], .mz-lids-sad, .mz-lids-joy, .mz-brow-pens, .mz-brow-sad,
-.mz-mouth-joy, .mz-mouth-pens, .mz-mouth-sad, .mz-mouth-smile { opacity: 0; transition: opacity .4s ease; }
-.mz-look { transition: transform .6s cubic-bezier(.3,1.4,.5,1); }
-.mz-pose { transform-box: view-box; transform-origin: 100px 208px; transition: transform .6s cubic-bezier(.3,1.4,.5,1); }
-.mz-arm-l { transform-box: view-box; transform-origin: 40px 120px; transition: transform .5s ease; }
-.mz-arm-r { transform-box: view-box; transform-origin: 160px 120px; transition: transform .5s ease; }
-
-[data-mood="neutral"] .mz-mouth-smile,
-[data-mood="encourage"] .mz-mouth-smile { opacity: 1; }
-[data-mood="joy"] .mz-fx-joy, [data-mood="joy"] .mz-lids-joy, [data-mood="joy"] .mz-mouth-joy,
-[data-mood="content"] .mz-lids-joy, [data-mood="content"] .mz-mouth-joy { opacity: 1; }
-[data-mood="pensive"] .mz-fx-pens, [data-mood="pensive"] .mz-brow-pens, [data-mood="pensive"] .mz-mouth-pens { opacity: 1; }
-[data-mood="sad"] .mz-fx-sad, [data-mood="sad"] .mz-lids-sad, [data-mood="sad"] .mz-brow-sad, [data-mood="sad"] .mz-mouth-sad { opacity: 1; }
-
-[data-mood="pensive"] .mz-look { transform: translate(7px, -8px); }
-[data-mood="sad"] .mz-look { transform: translate(0, 7px); }
-[data-mood="pensive"] .mz-pose { transform: rotate(-4deg); }
-[data-mood="sad"] .mz-pose { transform: scale(1.05, .93); }
-[data-mood="joy"] .mz-arm-l { transform: rotate(-28deg); }
-[data-mood="joy"] .mz-arm-r { transform: rotate(28deg); }
-[data-mood="pensive"] .mz-arm-r { transform: rotate(-40deg); }
-
-/* alive: breathing, and a happy bounce */
-.sp-mascot svg { animation: sp-breathe 4s ease-in-out infinite; transform-origin: 50% 95%; }
-[data-mood="joy"] .sp-mascot svg { animation: sp-hop 1.1s ease-in-out infinite; }
-[data-mood="sad"] .sp-mascot svg { animation-duration: 6s; }
-.sp-bump .sp-mascot svg { animation: sp-jump .7s cubic-bezier(.3,1.6,.5,1); }
+/* the picture is not alive, but it breathes, and jumps for a checked task */
+.sp-still { animation: sp-breathe 4s ease-in-out infinite; transform-origin: 50% 89%; }
+[data-mood="sad"] .sp-still { animation-duration: 6s; }
+.sp-bump .sp-still { animation: sp-jump .7s cubic-bezier(.3,1.6,.5,1); }
 @keyframes sp-breathe { 50% { transform: scale(1.015, 1.03); } }
-@keyframes sp-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-18px) scale(.98, 1.04); } 60% { transform: translateY(0) scale(1.04, .96); } }
 @keyframes sp-jump { 0% { transform: scale(1.06, .9); } 45% { transform: translateY(-46px) rotate(-4deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sp-still { animation: none; } }
 
 .sp-confetti { position: absolute; left: 50%; top: 55%; pointer-events: none; }
 .sp-confetti i { position: absolute; width: 14px; height: 10px; border-radius: 3px; opacity: 0; }

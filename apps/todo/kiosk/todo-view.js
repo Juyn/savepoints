@@ -1,11 +1,12 @@
 // Savepoints · Todo view for maison-kiosk.
 // Served by the Savepoints server on the tablet (http://127.0.0.1:8081/kiosk/todo-view.js) and mounted
-// into a page of the kiosk. No build step, no dependency besides the vendored QR code generator.
-import { mascotSVG } from './mascot.js';
+// into a page of the kiosk. No build step; the vendored three.js (mascot) and QR code generator are
+// the only dependencies.
 
 const POLL_MS = 5000;
 const LONG_PRESS_MS = 800;
 const STARS = ['', '★', '★★', '★★★'];
+const CUE_MS = 4000;      // a reaction asked while the mascot was still loading is played if it is ready by then
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -27,7 +28,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   root.innerHTML = `
     <div class="sp-stage" data-mood="neutral">
       <div class="sp-bubble" aria-live="polite"></div>
-      <div class="sp-mascot"></div>
+      <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
       <div class="sp-name"></div>
       <div class="sp-confetti" aria-hidden="true"></div>
     </div>
@@ -43,9 +44,6 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const $ = (sel) => root.querySelector(sel);
   const stage = $('.sp-stage');
   let state = null;
-  let mascotName = null;
-  let mascot3d = null;        // the real-time 3D Pompon, when WebGL is there
-  let mascot3dLoading = null;
   let activeSlot = null;
   let sheet = null; // { kind: 'bonus' } | { kind: 'steps', task, done:Set }
 
@@ -67,55 +65,94 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     pairing();
   }
 
-  // The 3D mascot needs WebGL; without it (or with ?mascot=svg) the SVG one stays.
-  function webgl() {
-    if (new URLSearchParams(location.search).get('mascot') === 'svg') return false;
-    try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; }
-  }
-  function load3d(hue) {
-    if (mascot3dLoading || !webgl()) return;
-    mascot3dLoading = import('./mascot3d.js')
-      .then(({ createMascot3D }) => {
-        const box = $('.sp-mascot');
-        box.innerHTML = '';
-        box.classList.add('sp-3d');
-        return createMascot3D(box, { hue, vendor: `${api}/vendor` });
-      })
-      .then((m) => { mascot3d = m; if (state) m.setMood(state.mood.mood, state.mood.energy); })
-      .catch((e) => { console.warn('mascotte 3D indisponible, repli SVG', e); mascotName = null; $('.sp-mascot').classList.remove('sp-3d'); if (state) render(state); });
+  // ------------------------------------------------------------ mascot
+  // Pistache (pistache.js) is the mascot the child chose. The module comes as is from its design
+  // track: to update it, replace the file, do not edit it. It draws all the time once created, so
+  // it only exists while someone can see it: not when the kiosk shows another page, not under the
+  // night overlay (pause). Its picture stands in meanwhile, and for good where WebGL 2 is missing
+  // (or with ?mascot=still).
+  const box = $('.sp-mascot');
+  let mascot = null;
+  let mascotHue = null;
+  let mascotLoading = false;
+  let mascotBroken = new URLSearchParams(location.search).get('mascot') === 'still';
+  let onScreen = true;
+  let paused = false;
+  let cue = null;           // { kind, at }
+
+  const mascotWanted = () => onScreen && !paused && !mascotBroken && !!state;
+
+  async function syncMascot() {
+    if (!mascotWanted()) {
+      if (mascot) { mascot.dispose(); mascot = null; box.classList.remove('sp-3d'); }
+      return;
+    }
+    if (mascot || mascotLoading) return;
+    mascotLoading = true;
+    let made = null;
+    try {
+      const { createMascot } = await import('./pistache.js');
+      mascotHue = state.mascot.hue;
+      made = await createMascot(box, { hue: mascotHue, vendor: `${api}/vendor` });
+    } catch (e) {
+      console.warn('mascotte 3D indisponible, image fixe', e);
+      mascotBroken = true;
+    }
+    mascotLoading = false;
+    if (!made) return;
+    if (!mascotWanted()) { made.dispose(); return; }     // hidden or paused while it was loading
+    mascot = made;
+    box.classList.add('sp-3d');
+    mascot.setMood(state.mood.mood, state.mood.energy);
+    if (cue && Date.now() - cue.at < CUE_MS) react(cue.kind);
+    cue = null;
   }
 
+  // What the mascot does about an event. The mood is always set first (render), then the reaction.
+  function react(kind) {
+    if (!mascot) { cue = { kind, at: Date.now() }; return; }
+    if (kind === 'check') mascot.celebrate(false);
+    else if (kind === 'all-done') mascot.celebrate(true);
+    else mascot.react(kind);                             // 'bonus' | 'undo' | 'slot-start'
+  }
+
+  const seen = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; syncMascot(); });
+  seen.observe(stage);
+
   async function check(id) {
+    const before = state.mood.mood;
+    const bonus = state.bonusCatalog.some((t) => t.id === id);
     render(await call(`/api/tasks/${id}/check`, 'POST'));
-    celebrate();
+    // a bonus makes her proud; the task that completes the routine gets the big party
+    celebrate(bonus ? 'bonus' : state.mood.mood === 'joy' && before !== 'joy' ? 'all-done' : 'check');
   }
 
   async function uncheck(id) {
     render(await call(`/api/tasks/${id}/uncheck`, 'POST'));
+    react('undo');
   }
 
   // ------------------------------------------------------------ rendering
 
+  let first = true;         // the first board after loading: a slot already running is not "starting"
   function render(b) {
     state = b;
     const mood = b.mood;
     stage.dataset.mood = mood.mood;
     stage.style.setProperty('--energy', mood.energy);
-    stage.style.setProperty('--hue-shift', `${(b.mascot.hue ?? 270) - 270}deg`);
-    if (mascotName !== b.mascot.name) {
-      mascotName = b.mascot.name;
-      if (!mascot3dLoading) $('.sp-mascot').innerHTML = mascotSVG(esc(mascotName));
-      $('.sp-name').textContent = mascotName;
-      load3d(b.mascot.hue ?? 270);
-    }
-    if (mascot3d) {
-      mascot3d.setMood(mood.mood, mood.energy);
-      if (mascot3d.hue !== b.mascot.hue) { mascot3d.setHue(b.mascot.hue ?? 270); mascot3d.hue = b.mascot.hue; }
-    }
+    $('.sp-name').textContent = b.mascot.name;
+    if (mascot) {
+      mascot.setMood(mood.mood, mood.energy);
+      if (mascotHue !== b.mascot.hue) { mascotHue = b.mascot.hue; mascot.setHue(mascotHue); }
+    } else syncMascot();
     $('.sp-bubble').textContent = mood.reason;
 
     const active = b.slots.find((s) => s.status === 'active');
-    if (active && active.key !== activeSlot) onSlotStart(active.key);
+    if (active && active.key !== activeSlot) {
+      onSlotStart(active.key);
+      if (!first) react('slot-start');                         // a routine begins while the tablet is on
+    }
+    first = false;
     activeSlot = active ? active.key : null;
 
     $('.sp-timeline').innerHTML = b.slots.map((s) => `
@@ -184,7 +221,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       <div class="sp-sheet-box">
         <header class="sp-head"><h2 class="sp-title">✨ Tâches bonus</h2>
           <button type="button" class="sp-close" aria-label="Fermer">✕</button></header>
-        <p class="sp-hint">Choisis une mission pour faire plaisir à ${esc(mascotName)} !</p>
+        <p class="sp-hint">Choisis une mission pour faire plaisir à ${esc(state.mascot.name)} !</p>
         <div class="sp-bonus-grid">${state.bonusCatalog.map((t) => `
           <button type="button" class="sp-bonus" data-bonus="${t.id}">
             <span class="sp-icon">${esc(t.icon)}</span>
@@ -268,11 +305,10 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     stage.classList.add('sp-bump');
   }
 
-  function celebrate() {
-    if (mascot3d) mascot3d.celebrate(); else bump();
-    const box = $('.sp-confetti');
+  function celebrate(kind) {
+    if (mascot) react(kind); else bump();
     const colors = ['#ffc531', '#ff6b8a', '#5ec8ff', '#7ee081', '#b39dff'];
-    box.innerHTML = Array.from({ length: 28 }, (_, i) => {
+    $('.sp-confetti').innerHTML = Array.from({ length: 28 }, (_, i) => {
       const x = (Math.random() * 2 - 1) * 260;
       const y = -120 - Math.random() * 260;
       const r = Math.random() * 720 - 360;
@@ -314,6 +350,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     refresh,
     // The kiosk's idle timer can ask where to go back: the todo while a slot runs.
     homePage: () => (activeSlot && state?.mood.mood === 'encourage' ? 'todo' : null),
-    destroy: () => { clearInterval(timer); mascot3d?.dispose(); },
+    // The kiosk's night overlay hides everything: pause(true) while it is up, pause(false) after.
+    pause: (on) => { paused = !!on; syncMascot(); },
+    destroy: () => { clearInterval(timer); seen.disconnect(); mascot?.dispose(); mascot = null; },
   };
 }

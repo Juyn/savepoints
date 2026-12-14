@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -78,8 +78,8 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE TABLE IF NOT EXISTS mascot (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  name TEXT NOT NULL DEFAULT 'Pompon',
-  hue INTEGER NOT NULL DEFAULT 270
+  name TEXT NOT NULL DEFAULT 'Pistache',
+  hue INTEGER NOT NULL DEFAULT 174     -- degrees; 174 is her own turquoise
 );
 """
 
@@ -103,8 +103,16 @@ class Database:
         with self.lock:
             self.conn.executescript(SCHEMA)
             self.conn.execute("INSERT OR IGNORE INTO mascot (id) VALUES (1)")
+            row = self.conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            version = int(row["value"]) if row else SCHEMA_VERSION      # no row: created just now
+            if version < 2:
+                # The mascot became Pistache. A row still on the old defaults follows; a name or a
+                # colour somebody chose is kept.
+                self.conn.execute(
+                    "UPDATE mascot SET name = 'Pistache', hue = 174 WHERE name = 'Pompon' AND hue = 270")
             self.conn.execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
+                "INSERT INTO meta (key, value) VALUES ('schema_version', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (str(SCHEMA_VERSION),),
             )
 

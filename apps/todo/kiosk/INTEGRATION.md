@@ -45,7 +45,10 @@ Before `</body>`, after `app.js`:
 go(window.spTodo?.homePage() || 'home');
 ```
 
-The night overlay (`sleep`) stays as it is: the todo has no slot at night.
+The night overlay (`sleep`) stays as it is: the todo has no slot at night. The mascot draws all the
+time while it exists, so tell the view when the overlay hides it: call `window.spTodo?.pause(true)`
+where the overlay is shown and `window.spTodo?.pause(false)` where it is removed. (On another
+page of the kiosk the view notices by itself and stops the mascot.)
 
 ## 3. Check
 

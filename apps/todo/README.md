@@ -24,6 +24,18 @@ apps/todo/
 - **Web Push** is implemented in `webpush.py` (RFC 8291 + RFC 8292) because `pywebpush` is not
   packaged in Debian 13; the encryption is tested against the RFC's own test vector.
 
+## The mascot
+
+Pistache, the one the child chose. `kiosk/pistache.js` is her whole body and behaviour in one
+module drawn with the vendored three.js: `createMascot(container, { hue, vendor })` gives
+`setMood(mood, energy)`, `celebrate(big)`, `react('bonus' | 'undo' | 'slot-start')`, `poke()`,
+`setHue(degrees)`, `setIdle(on, zone)` and `dispose()`. The file comes as is from its own design
+track: to change her, replace the file (and retake `kiosk/assets/pistache.webp`, her still picture
+for screens without WebGL 2: a screenshot of the playground on a transparent background).
+`kiosk/todo-view.js` decides when she reacts; her name and colour are set in the parents' app.
+
+Playground: http://127.0.0.1:8180/mascot.html?api=http://127.0.0.1:8181 once `dev.sh` runs.
+
 ## Run it locally
 
 ```sh

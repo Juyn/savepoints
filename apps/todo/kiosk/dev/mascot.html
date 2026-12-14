@@ -1,40 +1,51 @@
 <!doctype html>
 <!-- Mascot playground: ?api=http://127.0.0.1:PORT points it at the server (serves /kiosk and /vendor) -->
 <html lang="fr">
-<head><meta charset="utf-8"><title>Pompon 3D</title>
+<head><meta charset="utf-8"><title>Pistache</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  html,body{margin:0;height:100%;font:15px system-ui;background:radial-gradient(circle at 50% 40%,#fff7ff,#e9e2ff)}
-  #stage{position:absolute;inset:0 0 120px 0}
-  #bar{position:absolute;left:0;right:0;bottom:0;height:120px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
+  html,body{margin:0;height:100%;font:15px system-ui;background:radial-gradient(circle at 50% 40%,#fffdf5,#e9e4ff)}
+  #stage{position:absolute;inset:0 0 150px 0;display:grid;place-items:center}
+  #mascot{width:min(520px,90vw,calc(100vh - 170px))}
+  #bar{position:absolute;left:0;right:0;bottom:0;min-height:150px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
   button{font:inherit;padding:10px 14px;border-radius:12px;border:0;background:#fff;box-shadow:0 2px 6px #0002;cursor:pointer}
-  button.on{background:#7c4dff;color:#fff}
+  button.on{background:#1f8f86;color:#fff}
   #fps{position:absolute;top:8px;right:12px;color:#555}
 </style></head>
 <body>
-<div id="stage"></div>
+<div id="stage"><div id="mascot"></div></div>
 <div id="fps"></div>
 <div id="bar">
   <span id="moods"></span>
-  <button id="cel">🎉 Fête</button>
-  <button id="poke">👉 Chatouille</button>
-  <label>Couleur <input id="hue" type="range" min="0" max="359" value="270"></label>
+  <span id="reactions"></span>
+  <label>Énergie <input id="energy" type="range" min="0" max="100" value="50"></label>
+  <label>Couleur <input id="hue" type="range" min="0" max="359" value="174"></label>
 </div>
 <script type="module">
   const api = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8081';
-  const { createMascot3D } = await import(`${api}/kiosk/mascot3d.js`);
-  const m = await createMascot3D(document.getElementById('stage'), { vendor: `${api}/vendor` });
+  const { createMascot } = await import(`${api}/kiosk/pistache.js`);
+  const m = await createMascot(document.getElementById('mascot'), { hue: 174, vendor: `${api}/vendor` });
   window.mascot = m;
-  const moods = ['neutral', 'encourage', 'joy', 'content', 'pensive', 'sad'];
-  const box = document.getElementById('moods');
-  for (const k of moods) {
+  const button = (box, label, act) => {
     const b = document.createElement('button');
-    b.textContent = k; b.dataset.m = k;
-    b.onclick = () => { m.setMood(k); box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
-    box.append(b);
+    b.textContent = label; b.onclick = () => act(b);
+    document.getElementById(box).append(b, ' ');
+    return b;
+  };
+  let mood = 'neutral';
+  const energy = document.getElementById('energy');
+  const apply = () => m.setMood(mood, energy.value / 100);
+  for (const k of ['neutral', 'encourage', 'content', 'joy', 'pensive', 'sad', 'sleep']) {
+    const b = button('moods', k, (self) => { mood = k; apply(); document.querySelectorAll('#moods button').forEach((x) => x.classList.toggle('on', x === self)); });
+    b.classList.toggle('on', k === mood);
   }
-  document.getElementById('cel').onclick = () => m.celebrate();
-  document.getElementById('poke').onclick = () => m.poke();
+  energy.oninput = apply;
+  button('reactions', '🎉 Tâche cochée', () => m.celebrate(false));
+  button('reactions', '🎊 Tout est fait', () => m.celebrate(true));
+  button('reactions', '✨ Bonus', () => m.react('bonus'));
+  button('reactions', '↩︎ Décochée', () => m.react('undo'));
+  button('reactions', '⏰ Début de routine', () => m.react('slot-start'));
+  button('reactions', '👉 Chatouille', () => m.poke());
   document.getElementById('hue').oninput = (e) => m.setHue(+e.target.value);
   let last = performance.now(), frames = 0;
   (function tick(t) { frames++; if (t - last > 1000) { document.getElementById('fps').textContent = `${frames} fps`; frames = 0; last = t; } requestAnimationFrame(tick); })(last);
