@@ -4,7 +4,8 @@
 // the only dependencies.
 
 const POLL_MS = 5000;
-const LONG_PRESS_MS = 800;
+const UNDO_MS = 4000;      // how long a done task waits for the second touch that unchecks it
+const SETTLE_MS = 700;    // a touch right after a check is a double tap, not a wish to undo
 const STARS = ['', '★', '★★', '★★★'];
 const CUE_MS = 4000;      // a reaction asked while the mascot was still loading is played if it is ready by then
 
@@ -126,14 +127,35 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   async function check(id) {
     const wasComplete = complete(routineOf(id));
     const bonus = state.bonusCatalog.some((t) => t.id === id);
+    checkedAt = Date.now();
     render(await call(`/api/tasks/${id}/check`, 'POST'));
+    checkedAt = Date.now();
     // a bonus makes her proud; the task that completes the routine gets the big party
     celebrate(bonus ? 'bonus' : complete(routineOf(id)) && !wasComplete ? 'all-done' : 'check');
   }
 
   async function uncheck(id) {
+    disarm();
     render(await call(`/api/tasks/${id}/uncheck`, 'POST'));
     react('undo');
+  }
+
+  // Unchecking takes two touches: the first one turns the done task into a question ("Annuler ?"),
+  // the second one, within a few seconds, unchecks it. Left alone, the task goes back to done.
+  let armed = null;         // id of the done task that is asking
+  let armTimer = null;
+  let checkedAt = 0;
+
+  function arm(id) {
+    clearTimeout(armTimer);
+    armed = id;
+    armTimer = setTimeout(() => { armed = null; render(state); }, UNDO_MS);
+    render(state);
+  }
+
+  function disarm() {
+    clearTimeout(armTimer);
+    armed = null;
   }
 
   // ------------------------------------------------------------ rendering
@@ -190,12 +212,14 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
 
   // The next routine can be done ahead of its time: its tasks are never locked.
   function taskItem(t) {
+    const asking = t.done && t.id === armed;
+    const note = asking ? 'Touche encore pour décocher' : t.steps ? `${t.steps.length} étapes` : '';
     return `<li>
-      <button type="button" class="sp-task${t.done ? ' sp-done' : ''}${t.mandatory ? '' : ' sp-optional'}"
+      <button type="button" class="sp-task${t.done ? ' sp-done' : ''}${asking ? ' sp-undo' : ''}${t.mandatory ? '' : ' sp-optional'}"
         data-task="${t.id}" aria-pressed="${t.done}">
         <span class="sp-icon">${esc(t.icon)}</span>
-        <span class="sp-label">${esc(t.title)}${t.steps ? `<small>${t.steps.length} étapes</small>` : ''}</span>
-        <span class="sp-check" aria-hidden="true"></span>
+        <span class="sp-label">${esc(t.title)}${note ? `<small>${note}</small>` : ''}</span>
+        ${asking ? '<span class="sp-ask">Annuler ?</span>' : '<span class="sp-check" aria-hidden="true"></span>'}
       </button></li>`;
   }
 
@@ -253,18 +277,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
 
   // ------------------------------------------------------------ interactions
 
-  let pressTimer = null;
-  let longPressed = false;
-  root.addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.sp-task.sp-done[data-task]');
-    longPressed = false;
-    if (!btn) return;
-    pressTimer = setTimeout(() => { longPressed = true; uncheck(Number(btn.dataset.task)); }, LONG_PRESS_MS);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => root.addEventListener(ev, () => clearTimeout(pressTimer)));
-
   root.addEventListener('click', (e) => {
-    if (longPressed) { longPressed = false; return; }
     if (e.target.closest('.sp-qr-close') || e.target.classList.contains('sp-pairing')) {
       const el = $('.sp-pairing');
       qrDismissed = el.dataset.url;
@@ -295,11 +308,15 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       return renderSteps();
     }
     const task = e.target.closest('.sp-task[data-task]');
-    if (task && !task.classList.contains('sp-done')) {
-      const t = findTask(Number(task.dataset.task));
-      if (t.steps) return openSheet({ kind: 'steps', task: t, done: new Set() });
-      return check(t.id);
+    if (!task) return;
+    const t = findTask(Number(task.dataset.task));
+    if (t.done) {
+      if (armed === t.id) return uncheck(t.id);
+      if (Date.now() - checkedAt > SETTLE_MS) arm(t.id);
+      return;
     }
+    if (t.steps) return openSheet({ kind: 'steps', task: t, done: new Set() });
+    return check(t.id);
   });
 
   // ------------------------------------------------------------ celebration
@@ -357,6 +374,6 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     homePage: () => (activeSlot && state?.mood.mood === 'encourage' ? 'todo' : null),
     // The kiosk's night overlay hides everything: pause(true) while it is up, pause(false) after.
     pause: (on) => { paused = !!on; syncMascot(); },
-    destroy: () => { clearInterval(timer); seen.disconnect(); mascot?.dispose(); mascot = null; },
+    destroy: () => { clearInterval(timer); disarm(); seen.disconnect(); mascot?.dispose(); mascot = null; },
   };
 }

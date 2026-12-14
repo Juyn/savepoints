@@ -4,6 +4,8 @@ The mood rules (validated with the family):
 - during a slot the mascot encourages, and brightens with each task done;
 - everything done: joy;
 - a slot ended with a few tasks forgotten: pensive; most of them forgotten: sad;
+- between two slots, a next routine started ahead of its time counts like a running one (encourage,
+  then happy once it is all done), whatever happened in the slot before;
 - the mood drifts back to neutral after a while, so a missed morning doesn't spoil the evening;
 - bonus tasks lift the mood one or more steps.
 """
@@ -171,6 +173,8 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
     """Pure function: the mascot's mood at `now`."""
     active = next((s for s in slots if s.status(now) == "active"), None)
     ended = [s for s in slots if s.status(now) == "ended"]
+    upcoming = next((s for s in slots if s.status(now) == "upcoming"), None)
+    ahead = [t for t in upcoming.required if t.done] if upcoming and not active else []
     mood, energy, reason, slot_key = "neutral", 0.5, "", None
 
     if active:
@@ -184,6 +188,19 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
         else:
             mood = "encourage"
             reason = f"Encore {left} tâche{'s' if left > 1 else ''} pour : {active.label}"
+    elif ahead:
+        # The next routine is started before its time: what is being done now matters more than
+        # what the slot before left behind.
+        slot_key = upcoming.key
+        left = len(upcoming.required) - len(ahead)
+        energy = len(ahead) / len(upcoming.required)
+        if left == 0:
+            finished = max(datetime.fromisoformat(t.done_at) for t in ahead)
+            mood = "joy" if now - finished < JOY_AFTER_SLOT else "content"
+            reason = f"Déjà prêt pour : {upcoming.label} !"
+        else:
+            mood = "encourage"
+            reason = f"Encore {left} tâche{'s' if left > 1 else ''} pour : {upcoming.label}"
     elif ended and now - ended[-1].end < AFTERMATH:
         last = ended[-1]
         slot_key = last.key

@@ -81,6 +81,33 @@ class Mood(Base):
         self.assertEqual(self.mood(at(MONDAY, "16:35"))["mood"], "joy")          # nothing left when it starts
         self.assertEqual(self.mood(at(MONDAY, "18:10"))["mood"], "joy")          # and nothing forgotten after
 
+    def test_routine_started_ahead_matters_more_than_a_missed_slot(self):
+        """"ecole" was skipped; the child starts "soir" early: the mascot follows what is being done."""
+        soir = self.routine_ids("soir")
+        self.assertEqual(self.mood(at(MONDAY, "18:05"))["mood"], "sad")
+        store.check(self.db, soir[0], at(MONDAY, "18:06"))
+        m = self.mood(at(MONDAY, "18:07"))
+        self.assertEqual((m["mood"], m["slot"], m["energy"]), ("encourage", "soir", round(1 / len(soir), 2)))
+        self.assertIn(f"Encore {len(soir) - 1} tâches pour : Soir", m["reason"])
+        for tid in soir[1:]:
+            store.check(self.db, tid, at(MONDAY, "18:08"))
+        m = self.mood(at(MONDAY, "18:09"))
+        self.assertEqual((m["mood"], m["energy"]), ("joy", 1))
+        self.assertIn("Déjà prêt pour : Soir", m["reason"])
+        self.assertEqual(self.mood(at(MONDAY, "19:00"))["mood"], "content")      # calmer while waiting
+        self.assertEqual(self.mood(at(MONDAY, "19:35"))["mood"], "joy")          # the slot opens all done
+
+    def test_unchecking_the_early_task_brings_the_missed_slot_back(self):
+        tid = self.routine_ids("soir")[0]
+        store.check(self.db, tid, at(MONDAY, "18:06"))
+        store.uncheck(self.db, tid, now=at(MONDAY, "18:07"))
+        self.assertEqual(self.mood(at(MONDAY, "18:08"))["mood"], "sad")
+
+    def test_nothing_done_ahead_changes_nothing(self):
+        self.assertEqual(self.mood(at(MONDAY, "12:00"))["mood"], "neutral")
+        store.check(self.db, self.routine_ids("ecole")[0], at(MONDAY, "12:00"))
+        self.assertEqual(self.mood(at(MONDAY, "12:01"))["mood"], "encourage")
+
     def test_pensive_with_few_forgotten(self):
         for tid in self.routine_ids("matin")[:3]:
             store.check(self.db, tid, at(MONDAY, "07:20"))
