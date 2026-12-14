@@ -7,6 +7,7 @@ import re
 import secrets
 from datetime import date, datetime, timedelta
 
+from . import clock
 from .db import Database
 
 PAIRING_TTL = timedelta(minutes=10)
@@ -19,7 +20,7 @@ class Invalid(ValueError):
 
 
 def _now() -> datetime:
-    return datetime.now().replace(microsecond=0)
+    return clock.now()
 
 
 def _hash(secret: str) -> str:

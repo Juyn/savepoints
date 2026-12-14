@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import board as board_mod
-from . import store
+from . import clock, store
 from .db import Database
 from .notifier import Notifier
 from .webpush import Vapid
@@ -60,7 +60,7 @@ class App:
             return None
         token, expires = p
         used = self.db.one("SELECT used_at FROM pairing_tokens WHERE token_hash = ?", (store._hash(token),))
-        if expires < datetime.now() or (used and used["used_at"]):
+        if expires < clock.now() or (used and used["used_at"]):
             with self.lock:
                 self.kiosk_pairing = None
             return None

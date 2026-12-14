@@ -7,6 +7,7 @@ import threading
 from datetime import datetime, timedelta
 
 from . import webpush
+from . import clock
 from .board import build_day
 from .db import Database
 
@@ -66,7 +67,7 @@ class Notifier:
     # ------------------------------------------------------------ scheduled checks
 
     def tick(self, now: datetime | None = None) -> list[str]:
-        now = now or datetime.now()
+        now = now or clock.now()
         day = now.date().isoformat()
         slots, _ = build_day(self.db, now.date())
         fired = []
