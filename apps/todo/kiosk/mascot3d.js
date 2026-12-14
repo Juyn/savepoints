@@ -57,6 +57,11 @@ const FUR_VERTEX = /* glsl */`
     float bend = aShell * aShell;
     float wind = sin(uTime * 1.7 + position.x * 3.0 + position.y * 2.0) * 0.012;
     p += (uGravity + uLag + vec3(wind, 0.0, wind * 0.5)) * bend * lenMask;
+    // combed: strands lie down along the surface (towards the ground, a bit outwards), so the coat
+    // reads as flowing fur instead of a carpet of dots seen end-on
+    vec3 down = vec3(position.x * 0.35, -1.0, 0.0);
+    vec3 comb = normalize(down - n * dot(n, down) + 1e-4);
+    p += comb * pow(aShell, 1.6) * uLen * 0.9 * lenMask;
     vPos = position;
     vNormal = normalize(normalMatrix * n);
     vShell = aShell;
@@ -70,32 +75,34 @@ const FUR_FRAGMENT = /* glsl */`
   uniform vec3 uTip;
   uniform float uDensity;
   uniform vec3 uLight;
+  uniform sampler2D uFur;
   varying vec3 vPos;
   varying vec3 vNormal;
   varying float vShell;
   varying float vLenMask;
-  float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-  vec3 hash3(vec3 p) {
-    return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)),
-                          dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+  // assets/fur.png, baked by blender/make_assets.py: R = distance to the strand centre,
+  // G = strand length (clumped into tufts), B = per-strand random. 44 strands across one tile.
+  vec4 strand(vec3 p, vec3 n) {
+    vec3 a = abs(n);
+    vec2 uv = (a.x > a.y && a.x > a.z) ? p.yz : (a.y > a.z ? p.xz : p.xy);
+    return texture2D(uFur, uv);
   }
   void main() {
+    vec4 f = strand(vPos * (uDensity / 44.0), normalize(vPos));
     if (vShell > 0.001) {
-      vec3 q = vPos * uDensity;
-      vec3 cell = floor(q);
-      vec3 local = fract(q) - 0.5 - (hash3(cell) - 0.5) * 0.5;
-      vec3 n = normalize(vPos);
-      vec3 tang = local - dot(local, n) * n;
-      float strandLen = mix(0.55, 1.0, hash(cell + 7.0));
+      float strandLen = mix(0.45, 1.0, f.g);
       if (vShell > strandLen) discard;
-      float radius = 0.5 * (1.0 - vShell / strandLen);
-      if (length(tang) > radius) discard;
+      float t = vShell / strandLen;
+      // thick at the root, thin soft tip
+      float radius = 0.68 * (1.0 - pow(t, 1.15));
+      if (f.r > radius) discard;
     }
     vec3 N = normalize(vNormal);
     float diff = dot(N, normalize(uLight)) * 0.5 + 0.5;
     float rim = pow(1.0 - max(N.z, 0.0), 2.5);
-    float ao = mix(0.35, 1.0, pow(vShell, 0.8));
-    vec3 col = mix(uColor, uTip, smoothstep(0.4, 1.0, vShell));
+    float ao = mix(0.32, 1.0, pow(vShell, 0.7));
+    vec3 col = mix(uColor, uTip, smoothstep(0.35, 1.0, vShell));
+    col *= mix(0.86, 1.12, f.b) * mix(0.92, 1.05, f.g);   // strands and tufts not all the same shade
     col *= ao * (0.45 + 0.75 * diff);
     col += uTip * rim * 0.35 * vShell;
     gl_FragColor = vec4(col, 1.0);
@@ -146,7 +153,12 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   applyHue(hue);
 
   // ------------------------------------------------------------ fur
+  const furMap = await new THREE.TextureLoader().loadAsync(new URL('./assets/fur.png', import.meta.url).href);
+  furMap.wrapS = furMap.wrapT = THREE.RepeatWrapping;
+  furMap.colorSpace = THREE.NoColorSpace;
+  furMap.anisotropy = 4;
   const furUniforms = {
+    uFur: { value: furMap },
     uLen: { value: 0.2 }, uTime: { value: 0 }, uGravity: { value: new THREE.Vector3(0, -0.05, 0) },
     uLag: { value: new THREE.Vector3() }, uColor: { value: furColor }, uTip: { value: furTip },
     uDensity: { value: 46 }, uLight: { value: new THREE.Vector3(-0.45, 0.65, 0.6) }, uFaceClear: { value: 1 },
@@ -256,6 +268,11 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   // phi = PI/2 is +Z in three.js spheres, so the patch is already centred on the face
   body.add(mouth);
   let lastMouthKey = '';
+  // teeth: a strip rendered in Blender (assets/teeth.png, gum on top), cut in slices that follow the lip
+  const teethImg = new Image();
+  teethImg.crossOrigin = 'anonymous';
+  teethImg.onload = () => { lastMouthKey = ''; };
+  teethImg.src = new URL('./assets/teeth.png', import.meta.url).href;
   function drawMouth(p) {
     const key = [p.smile, p.open, p.teeth, p.frown, p.wave].map((v) => v.toFixed(2)).join();
     if (key === lastMouthKey) return;
@@ -281,14 +298,13 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     g.beginPath();
     g.ellipse(cx, cy + curve * 0.35 + open * 0.95, w * 0.45, open * 0.45, 0, 0, TAU);
     g.fill();
-    // teeth: small triangles hanging from the top lip
-    if (p.teeth > 0.02) {
-      g.fillStyle = '#fffdf4';
-      const n = 7, size = 18 * p.teeth;
-      for (let i = 0; i < n; i++) {
-        const x = cx - w * 0.72 + (i + 0.5) * (w * 1.44 / n);
-        const y = top(x) - 2;
-        g.beginPath(); g.moveTo(x - size * 0.7, y); g.lineTo(x, y + size * 1.3); g.lineTo(x + size * 0.7, y); g.fill();
+    if (p.teeth > 0.02 && teethImg.complete && teethImg.naturalWidth) {
+      const W = w * 1.85, H = W * (teethImg.naturalHeight / teethImg.naturalWidth) * (0.55 + 0.45 * p.teeth);
+      const slices = 24, sw = teethImg.naturalWidth / slices, x0 = cx - W / 2;
+      for (let i = 0; i < slices; i++) {
+        const x = x0 + (i * W) / slices;
+        const y = top(x + W / slices / 2) - H * (0.2 + 0.25 * (1 - p.teeth));   // gum tucked under the lip
+        g.drawImage(teethImg, i * sw, 0, sw, teethImg.naturalHeight, x, y, W / slices + 0.6, H);
       }
     }
     g.restore();
