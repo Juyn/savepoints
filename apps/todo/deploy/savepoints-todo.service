@@ -1,0 +1,24 @@
+[Unit]
+Description=Savepoints · todo server (kiosk + parents' PWA)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=home
+Group=home
+WorkingDirectory=/home/home/savepoints/apps/todo/server
+EnvironmentFile=/etc/savepoints/todo.env
+ExecStart=/usr/bin/python3 -m savepoints_todo serve
+Restart=always
+RestartSec=3
+# port 443 without root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/savepoints-todo
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
