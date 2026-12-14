@@ -31,8 +31,8 @@ apps/todo/dev.sh                    # real clock
 apps/todo/dev.sh 2026-12-14T07:20   # fake clock: a Monday, during the morning slot
 ```
 
-- Tablet view (in a harness that mimics maison-kiosk): http://127.0.0.1:8080
-- Parents' app: http://localhost:8090. Browsers treat `localhost` as secure, so the service
+- Tablet view (in a harness that mimics maison-kiosk): http://127.0.0.1:8180 (the script prints the full link)
+- Parents' app: http://localhost:8190. Browsers treat `localhost` as secure, so the service
   worker, "Install app" and push notifications work there without a certificate.
 - The script prints a pairing link; `python3 -m savepoints_todo pair` (in `server/`) makes a new one.
 - Data in `/tmp/savepoints-dev`: delete the folder to start over.

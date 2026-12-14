@@ -1,12 +1,13 @@
 <!doctype html>
-<!-- Dev harness: mimics a maison-kiosk page. Serve this folder on http://127.0.0.1:8080 -->
+<!-- Dev harness: mimics a maison-kiosk page. Serve this folder; ?api=http://127.0.0.1:PORT points it at the server -->
 <html lang="fr">
 <head><meta charset="utf-8"><title>Kiosk dev</title>
 <style>html,body{margin:0;height:100%;background:#f4f1ff}#todo{height:100vh}</style></head>
 <body>
 <section id="todo"><div id="sp-todo" style="height:100%"></div></section>
 <script type="module">
-  import { mount } from 'http://127.0.0.1:8081/kiosk/todo-view.js';
-  window.spTodo = mount(document.getElementById('sp-todo'), { api: 'http://127.0.0.1:8081', onSlotStart: (k) => console.log('slot start', k) });
+  const api = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8081';
+  const { mount } = await import(`${api}/kiosk/todo-view.js`);
+  window.spTodo = mount(document.getElementById('sp-todo'), { api, onSlotStart: (k) => console.log('slot start', k) });
 </script>
 </body></html>
