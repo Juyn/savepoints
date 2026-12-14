@@ -103,7 +103,7 @@ const FUR_FRAGMENT = /* glsl */`
   }
 `;
 
-export async function createMascot3D(container, { hue = 270, vendor = '/vendor', shells = 30 } = {}) {
+export async function createMascot3D(container, { hue = 270, vendor = '/vendor', shells = 22 } = {}) {
   const THREE = await import(`${vendor}/three/three.module.js`);
 
   // ------------------------------------------------------------ renderer, scene, camera
@@ -185,7 +185,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   root.add(body);
   scene.add(root);
 
-  const bodyFur = furBall(1, 6, furMaterial());
+  const bodyFur = furBall(1, 4, furMaterial());
   bodyFur.scale.set(1.0, 1.1, 0.94);
   body.add(bodyFur);
 
