@@ -25,7 +25,12 @@ curl -fsS -o /dev/null http://127.0.0.1:$SAVEPOINTS_LOCAL_PORT/healthz || { echo
 echo
 echo "  Tablette (vue Todo) : http://127.0.0.1:$KIOSK_DEV_PORT/?api=http://127.0.0.1:$SAVEPOINTS_LOCAL_PORT"
 echo "  Appli parents       : http://localhost:$SAVEPOINTS_DEV_HTTP_PORT"
-(cd server && python3 -m savepoints_todo pair | sed -n 2p | sed 's/^/  /')
+PAIRED=$(python3 -c "import sqlite3,sys;print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM devices WHERE revoked_at IS NULL').fetchone()[0])" "$SAVEPOINTS_DATA/todo.sqlite3")
+if [ "$PAIRED" = 0 ]; then
+  (cd server && python3 -m savepoints_todo pair | sed -n 2p | sed 's/^/  /')
+else
+  echo "  Déjà $PAIRED appareil(s) appairé(s) : pas de nouveau QR."
+fi
 echo "  Nouveau lien d'appairage : (cd apps/todo/server && SAVEPOINTS_LOCAL_PORT=$SAVEPOINTS_LOCAL_PORT python3 -m savepoints_todo pair)"
 echo
 wait
