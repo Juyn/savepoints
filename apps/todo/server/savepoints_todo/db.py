@@ -1,0 +1,146 @@
+"""SQLite storage. One file, created and migrated on start."""
+from __future__ import annotations
+
+import sqlite3
+import threading
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- A time slot on given weekdays (0 = Monday). The same key can have
+-- different hours on different days (e.g. 'matin' on weekdays vs weekend).
+CREATE TABLE IF NOT EXISTS slots (
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  weekdays TEXT NOT NULL,          -- e.g. '0,1,3,4'
+  start TEXT NOT NULL,             -- 'HH:MM'
+  end TEXT NOT NULL,               -- 'HH:MM'
+  position INTEGER NOT NULL DEFAULT 0
+);
+
+-- kind: 'routine' (every day the slot exists), 'oneoff' (a date, optional repeat),
+-- 'bonus' (catalog entry the child can pick).
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('routine','oneoff','bonus')),
+  title TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT 'star',
+  slot_key TEXT,                   -- NULL = 'dans la journée'
+  date TEXT,                       -- oneoff: first day 'YYYY-MM-DD'
+  repeat_days TEXT,                -- oneoff: NULL = once, else '0,2' weekdays
+  mandatory INTEGER NOT NULL DEFAULT 1,
+  effort INTEGER NOT NULL DEFAULT 1 CHECK (effort BETWEEN 1 AND 3),
+  steps TEXT,                      -- optional JSON list of sub-steps
+  position INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- One row per (task, day). Bonus tasks may be done several times a day: occurrence.
+CREATE TABLE IF NOT EXISTS completions (
+  id INTEGER PRIMARY KEY,
+  task_id INTEGER NOT NULL REFERENCES tasks(id),
+  day TEXT NOT NULL,
+  occurrence INTEGER NOT NULL DEFAULT 0,
+  done_at TEXT NOT NULL,
+  undone_at TEXT,
+  undone_by INTEGER,
+  UNIQUE (task_id, day, occurrence)
+);
+
+CREATE TABLE IF NOT EXISTS devices (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen TEXT,
+  revoked_at TEXT,
+  push_subscription TEXT,          -- JSON from PushManager.subscribe()
+  notify TEXT NOT NULL DEFAULT '["slot_missed","bonus_done","slot_done","mandatory_reminder"]'
+);
+
+CREATE TABLE IF NOT EXISTS pairing_tokens (
+  token_hash TEXT PRIMARY KEY,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+
+-- Dedupe of notifications already sent ('slot_missed:2026-12-14:matin').
+CREATE TABLE IF NOT EXISTS events (
+  key TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS mascot (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  name TEXT NOT NULL DEFAULT 'Pompon',
+  hue INTEGER NOT NULL DEFAULT 270
+);
+"""
+
+
+class Database:
+    """A single connection guarded by a lock: the load is one family."""
+
+    def __init__(self, path: str | Path):
+        self.path = str(path)
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        if self.path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode = WAL")
+        self.lock = threading.RLock()
+        self._migrate()
+
+    def _migrate(self) -> None:
+        with self.lock:
+            self.conn.executescript(SCHEMA)
+            self.conn.execute("INSERT OR IGNORE INTO mascot (id) VALUES (1)")
+            self.conn.execute(
+                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
+                (str(SCHEMA_VERSION),),
+            )
+
+    def query(self, sql: str, params: tuple | dict = ()) -> list[sqlite3.Row]:
+        with self.lock:
+            return self.conn.execute(sql, params).fetchall()
+
+    def one(self, sql: str, params: tuple | dict = ()) -> sqlite3.Row | None:
+        with self.lock:
+            return self.conn.execute(sql, params).fetchone()
+
+    def execute(self, sql: str, params: tuple | dict = ()) -> int:
+        """Runs a write and returns lastrowid."""
+        with self.lock:
+            cur = self.conn.execute(sql, params)
+            return cur.lastrowid
+
+    def transaction(self):
+        return _Tx(self)
+
+    def is_empty(self) -> bool:
+        return self.one("SELECT COUNT(*) AS n FROM slots")["n"] == 0
+
+
+class _Tx:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def __enter__(self):
+        self.db.lock.acquire()
+        self.db.conn.execute("BEGIN")
+        return self.db
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            self.db.conn.execute("ROLLBACK" if exc_type else "COMMIT")
+        finally:
+            self.db.lock.release()
+        return False

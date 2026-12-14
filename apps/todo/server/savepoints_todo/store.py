@@ -1,0 +1,266 @@
+"""Write operations: checking tasks, editing tasks and slots, pairing and devices."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import secrets
+from datetime import date, datetime, timedelta
+
+from .db import Database
+
+PAIRING_TTL = timedelta(minutes=10)
+HM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+NOTIFY_KINDS = {"slot_missed", "slot_done", "bonus_done", "mandatory_reminder"}
+
+
+class Invalid(ValueError):
+    """Bad input from a client: answered with 400."""
+
+
+def _now() -> datetime:
+    return datetime.now().replace(microsecond=0)
+
+
+def _hash(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+# ------------------------------------------------------------------ completions
+
+def check(db: Database, task_id: int, now: datetime | None = None) -> dict:
+    now = now or _now()
+    t = db.one("SELECT * FROM tasks WHERE id = ? AND active = 1", (task_id,))
+    if not t:
+        raise Invalid("unknown task")
+    day = now.date().isoformat()
+    with db.transaction():
+        if t["kind"] == "bonus":
+            occ = db.one("SELECT COALESCE(MAX(occurrence), -1) + 1 AS n FROM completions WHERE task_id = ? AND day = ?",
+                         (task_id, day))["n"]
+        else:
+            existing = db.one("SELECT id, undone_at FROM completions WHERE task_id = ? AND day = ? AND occurrence = 0",
+                              (task_id, day))
+            if existing and existing["undone_at"] is None:
+                return {"id": existing["id"], "already": True}
+            if existing:
+                db.execute("UPDATE completions SET undone_at = NULL, undone_by = NULL, done_at = ? WHERE id = ?",
+                           (now.isoformat(), existing["id"]))
+                return {"id": existing["id"], "kind": t["kind"]}
+            occ = 0
+        cid = db.execute("INSERT INTO completions (task_id, day, occurrence, done_at) VALUES (?,?,?,?)",
+                         (task_id, day, occ, now.isoformat()))
+    return {"id": cid, "kind": t["kind"], "title": t["title"], "effort": t["effort"]}
+
+
+def uncheck(db: Database, task_id: int, by_device: int | None = None, now: datetime | None = None) -> None:
+    """Undo today's latest completion of a task (child's mistake, or an adult's correction)."""
+    now = now or _now()
+    row = db.one("SELECT id FROM completions WHERE task_id = ? AND day = ? AND undone_at IS NULL "
+                 "ORDER BY occurrence DESC LIMIT 1", (task_id, now.date().isoformat()))
+    if row:
+        db.execute("UPDATE completions SET undone_at = ?, undone_by = ? WHERE id = ?",
+                   (now.isoformat(), by_device, row["id"]))
+
+
+# ------------------------------------------------------------------ tasks
+
+def _clean_task(data: dict, partial: bool = False) -> dict:
+    out: dict = {}
+    if "title" in data or not partial:
+        title = str(data.get("title", "")).strip()
+        if not title or len(title) > 120:
+            raise Invalid("title is required (120 characters at most)")
+        out["title"] = title
+    if "icon" in data:
+        icon = str(data["icon"]).strip()[:8]
+        out["icon"] = icon or "⭐"
+    if "slot" in data:
+        out["slot_key"] = (str(data["slot"]).strip() or None) if data["slot"] else None
+    if "date" in data:
+        try:
+            out["date"] = date.fromisoformat(data["date"]).isoformat() if data["date"] else None
+        except ValueError as e:
+            raise Invalid("date must be YYYY-MM-DD") from e
+    if "repeat" in data:
+        days = data["repeat"] or []
+        if any(not isinstance(d, int) or d < 0 or d > 6 for d in days):
+            raise Invalid("repeat must be a list of weekdays 0-6")
+        out["repeat_days"] = ",".join(str(d) for d in sorted(set(days))) or None
+    if "mandatory" in data:
+        out["mandatory"] = 1 if data["mandatory"] else 0
+    if "effort" in data:
+        e = int(data["effort"])
+        if e not in (1, 2, 3):
+            raise Invalid("effort must be 1, 2 or 3")
+        out["effort"] = e
+    if "steps" in data:
+        steps = [str(s).strip() for s in (data["steps"] or []) if str(s).strip()]
+        out["steps"] = json.dumps(steps, ensure_ascii=False) if steps else None
+    if "position" in data:
+        out["position"] = int(data["position"])
+    return out
+
+
+def task_dict(r) -> dict:
+    return {
+        "id": r["id"], "kind": r["kind"], "title": r["title"], "icon": r["icon"], "slot": r["slot_key"],
+        "date": r["date"], "repeat": [int(x) for x in r["repeat_days"].split(",")] if r["repeat_days"] else [],
+        "mandatory": bool(r["mandatory"]), "effort": r["effort"],
+        "steps": json.loads(r["steps"]) if r["steps"] else None, "position": r["position"],
+    }
+
+
+def list_tasks(db: Database, kind: str | None = None) -> list[dict]:
+    if kind:
+        rows = db.query("SELECT * FROM tasks WHERE active = 1 AND kind = ? ORDER BY slot_key, position, id", (kind,))
+    else:
+        rows = db.query("SELECT * FROM tasks WHERE active = 1 ORDER BY kind, slot_key, position, id")
+    return [task_dict(r) for r in rows]
+
+
+def create_task(db: Database, data: dict, by_device: int | None = None) -> dict:
+    kind = data.get("kind", "oneoff")
+    if kind not in ("routine", "oneoff", "bonus"):
+        raise Invalid("kind must be routine, oneoff or bonus")
+    v = _clean_task(data)
+    if kind == "oneoff" and not v.get("date"):
+        v["date"] = date.today().isoformat()
+    if kind == "routine" and not v.get("slot_key"):
+        raise Invalid("a routine needs a slot")
+    v.setdefault("mandatory", 0 if kind == "bonus" else 1)
+    v.setdefault("icon", "⭐")
+    cols = ["kind", "created_by", *v.keys()]
+    tid = db.execute(f"INSERT INTO tasks ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                     (kind, by_device, *v.values()))
+    return task_dict(db.one("SELECT * FROM tasks WHERE id = ?", (tid,)))
+
+
+def update_task(db: Database, task_id: int, data: dict) -> dict:
+    v = _clean_task(data, partial=True)
+    if v:
+        sets = ", ".join(f"{k} = ?" for k in v)
+        db.execute(f"UPDATE tasks SET {sets} WHERE id = ? AND active = 1", (*v.values(), task_id))
+    r = db.one("SELECT * FROM tasks WHERE id = ? AND active = 1", (task_id,))
+    if not r:
+        raise Invalid("unknown task")
+    return task_dict(r)
+
+
+def delete_task(db: Database, task_id: int) -> None:
+    db.execute("UPDATE tasks SET active = 0 WHERE id = ?", (task_id,))
+
+
+def require_bonus(db: Database, bonus_id: int, day: str | None, slot: str | None, by_device: int | None) -> dict:
+    """An adult makes a bonus task mandatory once: it becomes a one-off task."""
+    b = db.one("SELECT * FROM tasks WHERE id = ? AND kind = 'bonus' AND active = 1", (bonus_id,))
+    if not b:
+        raise Invalid("unknown bonus task")
+    return create_task(db, {
+        "kind": "oneoff", "title": b["title"], "icon": b["icon"], "effort": b["effort"],
+        "steps": json.loads(b["steps"]) if b["steps"] else None,
+        "date": day or date.today().isoformat(), "slot": slot, "mandatory": True,
+    }, by_device)
+
+
+# ------------------------------------------------------------------ slots
+
+def list_slots(db: Database) -> list[dict]:
+    return [
+        {"id": r["id"], "key": r["key"], "label": r["label"],
+         "weekdays": [int(x) for x in r["weekdays"].split(",") if x], "start": r["start"], "end": r["end"]}
+        for r in db.query("SELECT * FROM slots ORDER BY position, start")
+    ]
+
+
+def replace_slots(db: Database, slots: list[dict]) -> list[dict]:
+    clean = []
+    for i, s in enumerate(slots):
+        key = re.sub(r"[^a-z0-9_-]", "", str(s.get("key", "")).lower())
+        label = str(s.get("label", "")).strip()
+        days = s.get("weekdays") or []
+        if not key or not label or not days:
+            raise Invalid("each slot needs a key, a label and weekdays")
+        if any(not isinstance(d, int) or d < 0 or d > 6 for d in days):
+            raise Invalid("weekdays are 0 (Monday) to 6")
+        if not HM.match(str(s.get("start", ""))) or not HM.match(str(s.get("end", ""))) or s["start"] >= s["end"]:
+            raise Invalid("start and end are HH:MM, start before end")
+        clean.append((key, label, ",".join(str(d) for d in sorted(set(days))), s["start"], s["end"], i))
+    with db.transaction():
+        db.execute("DELETE FROM slots")
+        for row in clean:
+            db.execute("INSERT INTO slots (key, label, weekdays, start, end, position) VALUES (?,?,?,?,?,?)", row)
+    return list_slots(db)
+
+
+# ------------------------------------------------------------------ devices & pairing
+
+def create_pairing(db: Database, now: datetime | None = None) -> tuple[str, datetime]:
+    now = now or _now()
+    token = secrets.token_urlsafe(24)
+    expires = now + PAIRING_TTL
+    db.execute("INSERT INTO pairing_tokens (token_hash, expires_at) VALUES (?,?)",
+               (_hash(token), expires.isoformat()))
+    return token, expires
+
+
+def pair(db: Database, token: str, name: str, now: datetime | None = None) -> str:
+    now = now or _now()
+    name = (name or "").strip()[:40] or "Téléphone"
+    with db.transaction():
+        r = db.one("SELECT * FROM pairing_tokens WHERE token_hash = ?", (_hash(token),))
+        if not r or r["used_at"] or datetime.fromisoformat(r["expires_at"]) < now:
+            raise Invalid("this pairing code is not valid anymore")
+        db.execute("UPDATE pairing_tokens SET used_at = ? WHERE token_hash = ?", (now.isoformat(), r["token_hash"]))
+        key = secrets.token_urlsafe(32)
+        db.execute("INSERT INTO devices (name, key_hash) VALUES (?, ?)", (name, _hash(key)))
+    return key
+
+
+def device_for_key(db: Database, key: str) -> dict | None:
+    r = db.one("SELECT * FROM devices WHERE key_hash = ? AND revoked_at IS NULL", (_hash(key),))
+    if not r:
+        return None
+    db.execute("UPDATE devices SET last_seen = ? WHERE id = ?", (_now().isoformat(), r["id"]))
+    return device_dict(r)
+
+
+def device_dict(r) -> dict:
+    return {"id": r["id"], "name": r["name"], "createdAt": r["created_at"], "lastSeen": r["last_seen"],
+            "push": r["push_subscription"] is not None, "notify": json.loads(r["notify"])}
+
+
+def list_devices(db: Database) -> list[dict]:
+    return [device_dict(r) for r in db.query("SELECT * FROM devices WHERE revoked_at IS NULL ORDER BY id")]
+
+
+def revoke_device(db: Database, device_id: int) -> None:
+    db.execute("UPDATE devices SET revoked_at = ?, push_subscription = NULL WHERE id = ?",
+               (_now().isoformat(), device_id))
+
+
+def set_push(db: Database, device_id: int, subscription: dict | None) -> None:
+    if subscription is not None:
+        if not isinstance(subscription, dict) or not str(subscription.get("endpoint", "")).startswith("https://") \
+                or not subscription.get("keys", {}).get("p256dh") or not subscription.get("keys", {}).get("auth"):
+            raise Invalid("not a push subscription")
+        subscription = {"endpoint": subscription["endpoint"], "keys": {
+            "p256dh": subscription["keys"]["p256dh"], "auth": subscription["keys"]["auth"]}}
+    db.execute("UPDATE devices SET push_subscription = ? WHERE id = ?",
+               (json.dumps(subscription) if subscription else None, device_id))
+
+
+def set_notify(db: Database, device_id: int, kinds: list[str]) -> None:
+    kinds = [k for k in kinds if k in NOTIFY_KINDS]
+    db.execute("UPDATE devices SET notify = ? WHERE id = ?", (json.dumps(kinds), device_id))
+
+
+def set_mascot(db: Database, data: dict) -> dict:
+    name = str(data.get("name", "")).strip()[:24]
+    hue = data.get("hue")
+    if name:
+        db.execute("UPDATE mascot SET name = ? WHERE id = 1", (name,))
+    if hue is not None:
+        db.execute("UPDATE mascot SET hue = ? WHERE id = 1", (int(hue) % 360,))
+    r = db.one("SELECT name, hue FROM mascot WHERE id = 1")
+    return {"name": r["name"], "hue": r["hue"]}

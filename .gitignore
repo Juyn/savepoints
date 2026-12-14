@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.sqlite3*
+*.pem
+.env
+*.env
+!*.env.example

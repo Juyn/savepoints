@@ -1,0 +1,175 @@
+import unittest
+from datetime import date, datetime, timedelta
+
+from savepoints_todo import store
+from savepoints_todo.board import board, build_day, compute_mood, occurs_on
+from savepoints_todo.db import Database
+from savepoints_todo.seed import seed
+
+MONDAY = date(2026, 12, 14)
+WEDNESDAY = date(2026, 12, 16)
+SATURDAY = date(2026, 12, 19)
+
+
+def at(day: date, hm: str) -> datetime:
+    h, m = map(int, hm.split(":"))
+    return datetime(day.year, day.month, day.day, h, m)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.db = Database(":memory:")
+        self.addCleanup(self.db.conn.close)
+        seed(self.db)
+
+    def routine_ids(self, slot):
+        return [r["id"] for r in self.db.query(
+            "SELECT id FROM tasks WHERE kind='routine' AND slot_key=? ORDER BY position", (slot,))]
+
+    def bonus_id(self, effort):
+        return self.db.one("SELECT id FROM tasks WHERE kind='bonus' AND effort=? LIMIT 1", (effort,))["id"]
+
+
+class Slots(Base):
+    def test_weekday_slots(self):
+        slots, _ = build_day(self.db, MONDAY)
+        self.assertEqual([s.key for s in slots], ["matin", "ecole", "soir"])
+        self.assertEqual(slots[0].end.strftime("%H:%M"), "08:15")
+
+    def test_wednesday_slots(self):
+        slots, _ = build_day(self.db, WEDNESDAY)
+        self.assertEqual([s.key for s in slots], ["matin", "activite", "sport", "soir"])
+
+    def test_weekend_slots(self):
+        slots, _ = build_day(self.db, SATURDAY)
+        self.assertEqual([(s.key, s.start.strftime("%H:%M"), s.end.strftime("%H:%M")) for s in slots],
+                         [("matin", "07:00", "11:00"), ("soir", "19:30", "21:00")])
+
+
+class Mood(Base):
+    def mood(self, now):
+        return board(self.db, now)["mood"]
+
+    def test_encourage_during_slot(self):
+        m = self.mood(at(MONDAY, "07:10"))
+        self.assertEqual(m["mood"], "encourage")
+        self.assertEqual(m["energy"], 0)
+        self.assertIn("Encore 5 tâches", m["reason"])
+
+    def test_energy_grows_with_checks(self):
+        for tid in self.routine_ids("matin")[:2]:
+            store.check(self.db, tid, at(MONDAY, "07:20"))
+        m = self.mood(at(MONDAY, "07:30"))
+        self.assertEqual((m["mood"], m["energy"]), ("encourage", 0.4))
+
+    def test_joy_when_all_done(self):
+        for tid in self.routine_ids("matin"):
+            store.check(self.db, tid, at(MONDAY, "07:20"))
+        self.assertEqual(self.mood(at(MONDAY, "07:40"))["mood"], "joy")
+        self.assertEqual(self.mood(at(MONDAY, "08:30"))["mood"], "joy")      # just after the slot
+        self.assertEqual(self.mood(at(MONDAY, "09:00"))["mood"], "content")  # then calmer
+        self.assertEqual(self.mood(at(MONDAY, "10:00"))["mood"], "neutral")  # then back to neutral
+
+    def test_pensive_with_few_forgotten(self):
+        for tid in self.routine_ids("matin")[:3]:
+            store.check(self.db, tid, at(MONDAY, "07:20"))
+        m = self.mood(at(MONDAY, "08:20"))
+        self.assertEqual(m["mood"], "pensive")
+        self.assertIn("2 oublis", m["reason"])
+
+    def test_sad_with_most_forgotten(self):
+        store.check(self.db, self.routine_ids("matin")[0], at(MONDAY, "07:20"))
+        self.assertEqual(self.mood(at(MONDAY, "08:20"))["mood"], "sad")
+
+    def test_bonus_lifts_mood(self):
+        store.check(self.db, self.routine_ids("matin")[0], at(MONDAY, "07:20"))
+        store.check(self.db, self.bonus_id(2), at(MONDAY, "08:16"))          # 2 points = one step
+        self.assertEqual(self.mood(at(MONDAY, "08:20"))["mood"], "pensive")
+        store.check(self.db, self.bonus_id(3), at(MONDAY, "08:18"))          # 5 points = two steps
+        self.assertEqual(self.mood(at(MONDAY, "08:20"))["mood"], "neutral")
+
+    def test_bonus_can_be_done_twice(self):
+        bid = self.bonus_id(1)
+        store.check(self.db, bid, at(MONDAY, "10:00"))
+        store.check(self.db, bid, at(MONDAY, "10:05"))
+        self.assertEqual(len(board(self.db, at(MONDAY, "10:06"))["bonusDone"]), 2)
+
+    def test_uncheck(self):
+        tid = self.routine_ids("matin")[0]
+        store.check(self.db, tid, at(MONDAY, "07:20"))
+        store.uncheck(self.db, tid, now=at(MONDAY, "07:21"))
+        self.assertEqual(self.mood(at(MONDAY, "07:22"))["energy"], 0)
+        store.check(self.db, tid, at(MONDAY, "07:23"))
+        self.assertEqual(self.mood(at(MONDAY, "07:24"))["energy"], 0.2)
+
+    def test_celebrate_right_after_a_check(self):
+        store.check(self.db, self.routine_ids("matin")[0], at(MONDAY, "07:20"))
+        self.assertTrue(self.mood(at(MONDAY, "07:20") + timedelta(seconds=30))["celebrate"])
+        self.assertFalse(self.mood(at(MONDAY, "07:25"))["celebrate"])
+
+
+class OneOff(Base):
+    def test_once(self):
+        t = store.create_task(self.db, {"kind": "oneoff", "title": "Signer le cahier", "date": "2026-12-14",
+                                        "slot": "soir"})
+        row = self.db.one("SELECT * FROM tasks WHERE id=?", (t["id"],))
+        self.assertTrue(occurs_on(row, MONDAY))
+        self.assertFalse(occurs_on(row, MONDAY + timedelta(days=7)))
+        slots, _ = build_day(self.db, MONDAY)
+        self.assertIn("Signer le cahier", [x.title for x in slots[-1].tasks])
+
+    def test_repeat_weekly(self):
+        t = store.create_task(self.db, {"kind": "oneoff", "title": "Sortir les poubelles", "date": "2026-12-14",
+                                        "repeat": [0, 3]})
+        row = self.db.one("SELECT * FROM tasks WHERE id=?", (t["id"],))
+        self.assertTrue(occurs_on(row, MONDAY + timedelta(days=7)))
+        self.assertTrue(occurs_on(row, MONDAY + timedelta(days=3)))
+        self.assertFalse(occurs_on(row, MONDAY + timedelta(days=1)))
+        self.assertFalse(occurs_on(row, MONDAY - timedelta(days=7)))
+
+    def test_without_slot_goes_to_the_day(self):
+        store.create_task(self.db, {"kind": "oneoff", "title": "Appeler mamie", "date": "2026-12-14"})
+        _, day_tasks = build_day(self.db, MONDAY)
+        self.assertEqual([t.title for t in day_tasks], ["Appeler mamie"])
+
+    def test_slot_missing_that_day_goes_to_the_day(self):
+        store.create_task(self.db, {"kind": "oneoff", "title": "Sac de piscine", "date": "2026-12-14",
+                                    "slot": "sport"})   # 'sport' only exists on Wednesday
+        _, day_tasks = build_day(self.db, MONDAY)
+        self.assertEqual([t.title for t in day_tasks], ["Sac de piscine"])
+
+    def test_require_bonus(self):
+        t = store.require_bonus(self.db, self.bonus_id(3), "2026-12-14", "soir", None)
+        self.assertTrue(t["mandatory"])
+        self.assertEqual((t["kind"], t["slot"]), ("oneoff", "soir"))
+
+    def test_invalid_input(self):
+        with self.assertRaises(store.Invalid):
+            store.create_task(self.db, {"kind": "oneoff", "title": ""})
+        with self.assertRaises(store.Invalid):
+            store.create_task(self.db, {"kind": "oneoff", "title": "x", "repeat": [9]})
+
+
+class Pairing(Base):
+    def test_pair_once(self):
+        token, _ = store.create_pairing(self.db)
+        key = store.pair(self.db, token, "Téléphone de test")
+        self.assertIsNotNone(store.device_for_key(self.db, key))
+        with self.assertRaises(store.Invalid):
+            store.pair(self.db, token, "Encore")
+
+    def test_expired(self):
+        token, _ = store.create_pairing(self.db, now=datetime.now() - timedelta(hours=1))
+        with self.assertRaises(store.Invalid):
+            store.pair(self.db, token, "x")
+
+    def test_revoke(self):
+        token, _ = store.create_pairing(self.db)
+        key = store.pair(self.db, token, "x")
+        dev = store.device_for_key(self.db, key)
+        store.revoke_device(self.db, dev["id"])
+        self.assertIsNone(store.device_for_key(self.db, key))
+
+
+if __name__ == "__main__":
+    unittest.main()
