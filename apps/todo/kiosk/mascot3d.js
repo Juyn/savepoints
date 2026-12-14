@@ -28,9 +28,9 @@ class Spring {
 
 // What each mood looks like (targets for the springs) and how it behaves.
 const MOODS = {
-  neutral:   { lid: 0.92, lower: 0.0, brow: 0.0, browY: 0.0, smile: 0.45, open: 0.05, teeth: 0.0, frown: 0, wave: 0, arms: 0.1, breath: 1.0, bounce: 0.0, idleEvery: [3, 7], actions: ['look', 'look', 'tilt', 'hop', 'shake', 'wave', 'yawn'] },
+  neutral:   { lid: 0.92, lower: 0.0, brow: 0.0, browY: 0.0, smile: 0.45, open: 0.05, teeth: 0.0, frown: 0, wave: 0, arms: 0.1, breath: 1.0, bounce: 0.0, idleEvery: [3, 7], actions: ['look', 'look', 'tilt', 'shake', 'wave', 'yawn', 'hop'] },
   encourage: { lid: 1.0, lower: 0.0, brow: 0.0, browY: 0.04, smile: 0.7, open: 0.2, teeth: 0.2, frown: 0, wave: 0, arms: 0.3, breath: 1.2, bounce: 0.0, idleEvery: [2, 5], actions: ['nudge', 'look', 'hop', 'wave', 'tilt'] },
-  joy:       { lid: 1.0, lower: 0.55, brow: 0.0, browY: 0.07, smile: 1.0, open: 0.75, teeth: 1.0, frown: 0, wave: 0, arms: 0.9, breath: 1.4, bounce: 1.0, idleEvery: [1.5, 3.5], actions: ['hop', 'spin', 'wave', 'shake', 'hop'] },
+  joy:       { lid: 1.0, lower: 0.55, brow: 0.0, browY: 0.07, smile: 1.0, open: 0.75, teeth: 1.0, frown: 0, wave: 0, arms: 0.9, breath: 1.4, bounce: 1.0, idleEvery: [3, 6], actions: ['wave', 'look', 'hop', 'tilt', 'wave', 'spin'] },
   content:   { lid: 0.85, lower: 0.35, brow: 0.0, browY: 0.03, smile: 0.85, open: 0.3, teeth: 0.5, frown: 0, wave: 0, arms: 0.25, breath: 1.0, bounce: 0.0, idleEvery: [3, 7], actions: ['look', 'tilt', 'hop', 'wave'] },
   pensive:   { lid: 0.72, lower: 0.0, brow: 0.35, browY: 0.02, smile: 0.0, open: 0.0, teeth: 0.0, frown: 0.15, wave: 1.0, arms: -0.1, breath: 0.8, bounce: 0.0, idleEvery: [3, 6], actions: ['ponder', 'look', 'tilt', 'sigh'] },
   sad:       { lid: 0.55, lower: 0.0, brow: 0.7, browY: -0.02, smile: 0.0, open: 0.1, teeth: 0.0, frown: 1.0, wave: 0, arms: -0.35, breath: 0.6, bounce: 0.0, idleEvery: [4, 8], actions: ['sigh', 'look', 'sniff'] },
@@ -386,12 +386,12 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     },
     hop() {
       s.squash.kick(-2.2);
-      after(0.12, () => { s.hop.kick(rand(4, 5.5) * (0.7 + energy * 0.5)); s.squash.kick(2.5); });
+      after(0.12, () => { s.hop.kick(rand(2.4, 3) * (0.8 + energy * 0.3)); s.squash.kick(1.6); });
       after(0.1, () => { s.armL.kick(-8); s.armR.kick(-8); });
     },
     spin() {
       s.squash.kick(-2);
-      after(0.12, () => { s.hop.kick(6.5); s.yaw.target += TAU; });
+      after(0.12, () => { s.hop.kick(3.2); s.yaw.target += TAU; });
       after(1.6, () => { s.yaw.value -= TAU; s.yaw.target -= TAU; });
     },
     shake() {
@@ -413,7 +413,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
       lookAt(0.95, -0.1, 1.6);
       s.tilt.target = -0.12;
       s.armR.target = 1.6;
-      after(0.3, () => s.hop.kick(2.5));
+      after(0.3, () => s.hop.kick(1.6));
       after(1.5, () => { s.tilt.target = 0; s.armR.target = preset.arms; });
     },
     ponder() {
@@ -458,19 +458,18 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
 
   function poke() {
     s.squash.kick(-3.5);
-    s.lid.target = 0.05; s.lower.target = 0.6; s.open.target = 0.8; s.smile.target = 1; s.teeth.target = 1;
+    s.lid.target = 0.9; s.lower.target = 0.6; s.open.target = 0.8; s.smile.target = 1; s.teeth.target = 1;
     s.armL.kick(-6); s.armR.kick(-6);
-    after(0.15, () => s.hop.kick(3));
+    after(0.15, () => s.hop.kick(1.8));
     after(0.7, applyMood);
     actionLock = 1;
   }
 
   function celebrate() {
     s.squash.kick(-3);
-    s.lid.target = 0.05; s.lower.target = 0.6; s.smile.target = 1; s.open.target = 0.9; s.teeth.target = 1;
+    s.lid.target = 0.9; s.lower.target = 0.6; s.smile.target = 1; s.open.target = 0.9; s.teeth.target = 1;
     s.armL.target = 2.6; s.armR.target = 2.6;
-    after(0.12, () => { s.hop.kick(8); s.yaw.target += TAU; });
-    after(1.0, () => s.hop.kick(4));
+    after(0.12, () => { s.hop.kick(4.2); s.yaw.target += TAU; });
     after(1.7, () => { s.yaw.value -= TAU; s.yaw.target -= TAU; applyMood(); });
     actionLock = 2;
   }
@@ -547,20 +546,21 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
 
     // breathing and the joyful bounce
     const breath = Math.sin(time * TAU * (0.22 + 0.06 * s.breath.value)) * 0.018 * s.breath.value;
-    const bounce = Math.max(0, Math.sin(time * TAU * 1.6)) * 0.12 * s.bounce.value;
+    const sway = Math.sin(time * TAU * 0.45) * 0.07 * s.bounce.value;   // happy, slow side-to-side sway
 
-    root.position.y = Math.max(0, s.hop.value * 0.06) + bounce;
+    root.position.y = Math.max(0, s.hop.value * 0.06);
     if (s.hop.value < 0) { s.hop.value = 0; s.hop.vel = Math.abs(s.hop.vel) * 0.25; s.squash.kick(-1.2); }
     s.hop.target = 0;
 
     const sy = s.squash.value * (1 + breath);
     body.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
     body.position.y = (sy - 1) * 1.1;          // squash from the feet
-    body.rotation.set(s.pitch.value + s.lookY.value * -0.06, s.yaw.value + s.lookX.value * 0.18, s.tilt.value);
+    body.rotation.set(s.pitch.value + s.lookY.value * -0.06, s.yaw.value + s.lookX.value * 0.18, s.tilt.value + sway);
 
     // eyes
     const lidOpen = time < blinkUntil ? 0 : clamp(s.lid.value, 0, 1);
     for (const e of eyes) {
+      e.glint.visible = lidOpen > 0.6 && s.lower.value < 0.7;
       e.ball.rotation.set(-s.lookY.value * 0.45, s.lookX.value * 0.6, 0);
       // upper lid: cap rotated from fully forward (closed) to tucked behind (open); lower lid pushes up when smiling
       e.upper.rotation.x = Math.PI / 2 - lidOpen * (Math.PI / 2 + 1.45);
