@@ -198,6 +198,13 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
 
   root.addEventListener('click', (e) => {
     if (longPressed) { longPressed = false; return; }
+    if (e.target.closest('.sp-qr-close') || e.target.classList.contains('sp-pairing')) {
+      const el = $('.sp-pairing');
+      qrDismissed = el.dataset.url;
+      el.hidden = true;
+      el.dataset.url = '';
+      return;
+    }
     const close = e.target.closest('.sp-close');
     if (close || e.target.classList.contains('sp-sheet')) return closeSheet();
     if (e.target.closest('.sp-bonus-btn')) return openSheet({ kind: 'bonus' });
@@ -254,11 +261,12 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // ------------------------------------------------------------ pairing QR (shown after `savepoints_todo pair`)
 
   let qrReady = null;
+  let qrDismissed = null; // url the user closed: not shown again
   async function pairing() {
     let p = null;
     try { p = await call('/api/pairing/kiosk'); } catch (e) { /* ignore */ }
     const el = $('.sp-pairing');
-    if (!p) { el.hidden = true; el.dataset.url = ''; return; }
+    if (!p || p.url === qrDismissed) { el.hidden = true; el.dataset.url = ''; return; }
     if (el.dataset.url === p.url) return;
     qrReady = qrReady || loadScript(`${api}/vendor/qrcode.js`);
     await qrReady;
@@ -266,7 +274,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     qr.addData(p.url);
     qr.make();
     el.dataset.url = p.url;
-    el.innerHTML = `<div class="sp-sheet-box sp-qr"><h2 class="sp-title">Ajouter un téléphone parent</h2>
+    el.innerHTML = `<div class="sp-sheet-box sp-qr"><header class="sp-head"><h2 class="sp-title">Ajouter un téléphone parent</h2>
+      <button type="button" class="sp-close sp-qr-close" aria-label="Fermer">✕</button></header>
       ${qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true })}
       <p class="sp-hint">Scanne avec l'appareil photo du téléphone. Valable 10 minutes, une seule fois.</p></div>`;
     el.hidden = false;
