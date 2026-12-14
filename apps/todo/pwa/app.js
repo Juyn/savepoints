@@ -1,0 +1,293 @@
+// Savepoints · parents' PWA. Plain ES modules, no build.
+const KEY = 'savepoints.key';
+const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const NOTIFY = {
+  slot_missed: 'Un créneau se termine avec des oublis',
+  slot_done: 'Un créneau est réussi',
+  bonus_done: 'Une tâche bonus est faite',
+  mandatory_reminder: 'Rappel 15 min avant la fin si une tâche obligatoire reste à faire',
+};
+const MOODS = { joy: '🤩 Ravi', content: '😊 Content', encourage: '💪 Motivé', neutral: '🙂 Tranquille', pensive: '🤔 Pensif', sad: '😢 Triste' };
+const ICONS = [
+  [/dent|brosse/i, '🪥'], [/douche|bain|laver/i, '🚿'], [/habill|vêt|pull/i, '👕'], [/pyjama/i, '🩳'],
+  [/cartable|sac/i, '🎒'], [/devoir|lire|lecture|écri/i, '✏️'], [/signer|cahier|carnet|mot/i, '✍️'],
+  [/piscine|nag/i, '🏊'], [/sport|foot|judo|danse/i, '⚽'], [/goûter|manger|repas/i, '🍎'],
+  [/table/i, '🍽️'], [/chambre|ranger/i, '🧸'], [/linge|machine/i, '🧺'], [/poubelle/i, '🗑️'],
+  [/appel|téléphon|mamie|papi/i, '📞'], [/médic|sirop/i, '💊'], [/chien|chat|animal/i, '🐾'],
+  [/plante|arros/i, '🪴'], [/coiff|cheveux/i, '💇'], [/musique|piano|guitare/i, '🎵'],
+];
+
+const $app = document.getElementById('app');
+const $tabs = document.getElementById('tabs');
+let tab = 'today';
+let slotsCache = null;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const iconFor = (title) => (ICONS.find(([re]) => re.test(title)) || [null, '⭐'])[1];
+const isoDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem(KEY) || ''}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (r.status === 401) { localStorage.removeItem(KEY); start(); throw new Error('unpaired'); }
+  const data = await r.json().catch(() => null);
+  if (!r.ok) { toast(data?.error || 'Erreur'); throw new Error(data?.error || r.status); }
+  return data;
+}
+
+async function slots() {
+  slotsCache = slotsCache || await api('/api/slots');
+  const seen = new Map();
+  for (const s of slotsCache) if (!seen.has(s.key)) seen.set(s.key, s.label);
+  return [...seen].map(([key, label]) => ({ key, label }));
+}
+
+// ------------------------------------------------------------------ pairing
+
+function pairScreen() {
+  $tabs.hidden = true;
+  const token = new URLSearchParams(location.hash.slice(1)).get('pair');
+  if (!token) {
+    $app.innerHTML = `<section class="card center">
+      <h1>Savepoints</h1>
+      <p>Ce téléphone n'est pas encore appairé.</p>
+      <p class="muted">Demande à un adulte déjà appairé d'afficher un QR code (Réglages › Ajouter un téléphone), ou lance <code>savepoints pair</code> sur la tablette, puis scanne-le avec l'appareil photo.</p>
+    </section>`;
+    return;
+  }
+  $app.innerHTML = `<form class="card" id="pair">
+    <h1>Bienvenue 👋</h1>
+    <label>Nom de ce téléphone<input name="name" required maxlength="40" placeholder="Ex. : Téléphone de Papa" autocomplete="off"></label>
+    <button class="primary" type="submit">Appairer ce téléphone</button>
+  </form>`;
+  document.getElementById('pair').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = new FormData(e.target).get('name');
+    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, name }) });
+    const data = await r.json();
+    if (!r.ok) { toast(data.error === 'this pairing code is not valid anymore' ? 'Ce QR code a expiré, demandes-en un nouveau.' : data.error); return; }
+    localStorage.setItem(KEY, data.key);
+    history.replaceState(null, '', '/');
+    toast('Téléphone appairé ✔');
+    start();
+  });
+}
+
+// ------------------------------------------------------------------ today
+
+async function today() {
+  const b = await api('/api/board');
+  const taskLi = (t) => `<li class="task ${t.done ? 'done' : ''}">
+      <span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}${t.mandatory ? '' : ' <small>(facultatif)</small>'}</span>
+      ${t.done ? `<button type="button" class="link" data-uncheck="${t.id}">Annuler</button>` : `<button type="button" class="link" data-check="${t.id}">Fait</button>`}
+    </li>`;
+  $app.innerHTML = `
+    <section class="card mood mood-${b.mood.mood}">
+      <div><strong>${esc(b.mascot.name)}</strong> · ${MOODS[b.mood.mood] || b.mood.mood}</div>
+      <div class="muted">${esc(b.mood.reason)}</div>
+    </section>
+    ${b.slots.map((s) => `<section class="card">
+      <header class="row"><h2>${esc(s.label)}</h2><span class="pill ${s.status}">${s.start}–${s.end} · ${s.done}/${s.total}</span></header>
+      <ul class="tasks">${s.tasks.map(taskLi).join('') || '<li class="muted">Rien de prévu</li>'}</ul></section>`).join('')}
+    ${b.dayTasks.length ? `<section class="card"><h2>Dans la journée</h2><ul class="tasks">${b.dayTasks.map(taskLi).join('')}</ul></section>` : ''}
+    <section class="card"><h2>Bonus du jour</h2>
+      ${b.bonusDone.length ? `<ul class="tasks">${b.bonusDone.map((x) => `<li class="task done"><span class="ico">${esc(x.icon)}</span><span class="title">${esc(x.title)}</span><span class="muted">${x.doneAt.slice(11, 16)}</span></li>`).join('')}</ul>` : '<p class="muted">Pas encore de bonus aujourd\'hui.</p>'}
+    </section>`;
+}
+
+// ------------------------------------------------------------------ add a one-off task
+
+async function add() {
+  const ss = await slots();
+  const tasks = (await api('/api/tasks?kind=oneoff')).filter((t) => t.repeat.length || t.date >= isoDay(new Date()));
+  const tomorrow = new Date(Date.now() + 86400000);
+  $app.innerHTML = `
+    <form class="card" id="add">
+      <h1>Nouvelle tâche</h1>
+      <label>Quoi ?<div class="row"><input name="icon" class="icon-input" value="⭐" maxlength="4" aria-label="Icône"><input name="title" required maxlength="120" placeholder="Ex. : Signer le carnet" autocomplete="off"></div></label>
+      <fieldset><legend>Quand ?</legend>
+        <div class="seg">
+          <label><input type="radio" name="when" value="${isoDay(new Date())}" checked>Aujourd'hui</label>
+          <label><input type="radio" name="when" value="${isoDay(tomorrow)}">Demain</label>
+          <label><input type="radio" name="when" value="date">Date…</label>
+        </div>
+        <input type="date" name="date" hidden>
+        <select name="slot"><option value="">Dans la journée</option>${ss.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('')}</select>
+      </fieldset>
+      <fieldset><legend>Répéter</legend>
+        <div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="repeat" value="${i}"><span>${d}</span></label>`).join('')}</div>
+      </fieldset>
+      <label class="switch"><input type="checkbox" name="mandatory" checked> Obligatoire</label>
+      <button class="primary" type="submit">Ajouter</button>
+    </form>
+    <section class="card"><h2>Tâches prévues</h2>
+      <ul class="tasks">${tasks.map((t) => `<li class="task"><span class="ico">${esc(t.icon)}</span>
+        <span class="title">${esc(t.title)}<small>${t.repeat.length ? 'Chaque ' + t.repeat.map((d) => DAYS[d]).join(', ') : new Date(t.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${t.slot ? ' · ' + esc((ss.find((s) => s.key === t.slot) || {}).label || t.slot) : ''}</small></span>
+        <button type="button" class="link danger" data-delete="${t.id}">Supprimer</button></li>`).join('') || '<li class="muted">Aucune.</li>'}</ul>
+    </section>`;
+  const f = document.getElementById('add');
+  let iconTouched = false;
+  f.icon.addEventListener('input', () => { iconTouched = true; });
+  f.title.addEventListener('input', () => { if (!iconTouched) f.icon.value = iconFor(f.title.value); });
+  f.addEventListener('change', () => { f.date.hidden = f.when.value !== 'date'; f.date.required = !f.date.hidden; });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    await api('/api/tasks', 'POST', {
+      kind: 'oneoff', title: fd.get('title'), icon: fd.get('icon'),
+      date: fd.get('when') === 'date' ? fd.get('date') : fd.get('when'),
+      slot: fd.get('slot') || null, repeat: fd.getAll('repeat').map(Number), mandatory: fd.get('mandatory') === 'on',
+    });
+    toast('Tâche ajoutée ✔');
+    add();
+  });
+}
+
+// ------------------------------------------------------------------ routines and bonus catalog
+
+async function plan() {
+  const [ss, routines, bonus] = await Promise.all([slots(), api('/api/tasks?kind=routine'), api('/api/tasks?kind=bonus')]);
+  $app.innerHTML = `
+    ${ss.map((s) => `<section class="card"><h2>${esc(s.label)}</h2>
+      <ul class="tasks">${routines.filter((t) => t.slot === s.key).map((t) => `<li class="task"><span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}</span>
+        <button type="button" class="link danger" data-delete="${t.id}">Retirer</button></li>`).join('')}</ul>
+      <form class="row inline" data-routine="${esc(s.key)}"><input name="title" required placeholder="Ajouter une tâche" maxlength="120"><button type="submit">+</button></form>
+    </section>`).join('')}
+    <section class="card"><h2>Tâches bonus</h2>
+      <p class="muted">« Obligatoire » l'ajoute aux tâches d'aujourd'hui, sur le créneau choisi.</p>
+      <ul class="tasks">${bonus.map((t) => `<li class="task"><span class="ico">${esc(t.icon)}</span>
+        <span class="title">${esc(t.title)}<small>${'★'.repeat(t.effort)}</small></span>
+        <select data-require-slot="${t.id}" aria-label="Créneau"><option value="">Journée</option>${ss.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('')}</select>
+        <button type="button" class="link" data-require="${t.id}">Obligatoire</button>
+        <button type="button" class="link danger" data-delete="${t.id}" aria-label="Retirer">✕</button></li>`).join('')}</ul>
+      <form class="row inline" id="bonus-add"><input name="title" required placeholder="Nouvelle tâche bonus" maxlength="120">
+        <select name="effort" aria-label="Effort"><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option></select><button type="submit">+</button></form>
+    </section>`;
+  $app.querySelectorAll('form[data-routine]').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await api('/api/tasks', 'POST', { kind: 'routine', slot: f.dataset.routine, title: f.title.value, icon: iconFor(f.title.value) });
+    plan();
+  }));
+  document.getElementById('bonus-add').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    await api('/api/tasks', 'POST', { kind: 'bonus', title: f.title.value, icon: iconFor(f.title.value), effort: Number(f.effort.value) });
+    plan();
+  });
+}
+
+// ------------------------------------------------------------------ settings: notifications, devices, mascot
+
+async function settings() {
+  const [me, devices, b] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board')]);
+  const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
+  $app.innerHTML = `
+    <section class="card"><h2>Notifications</h2>
+      ${!pushOk ? '<p class="muted">Ce navigateur ne gère pas les notifications push. Installe l\'appli depuis Chrome (menu › Installer l\'application).</p>' : ''}
+      <div class="row"><span>${me.push ? '🔔 Activées sur ce téléphone' : '🔕 Désactivées sur ce téléphone'}</span>
+        <button type="button" id="push-toggle">${me.push ? 'Désactiver' : 'Activer'}</button></div>
+      <fieldset ${me.push ? '' : 'disabled'}><legend>Me prévenir quand…</legend>
+        ${Object.entries(NOTIFY).map(([k, label]) => `<label class="switch"><input type="checkbox" name="notify" value="${k}" ${me.notify.includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
+      </fieldset>
+      ${me.push ? '<button type="button" class="link" id="push-test">Envoyer une notification de test</button>' : ''}
+    </section>
+    <section class="card"><h2>Téléphones appairés</h2>
+      <ul class="tasks">${devices.map((d) => `<li class="task"><span class="ico">📱</span><span class="title">${esc(d.name)}${d.id === me.id ? ' <small>(ce téléphone)</small>' : ''}
+        <small>${d.lastSeen ? 'Vu le ' + new Date(d.lastSeen).toLocaleString('fr-FR') : ''}</small></span>
+        <button type="button" class="link danger" data-revoke="${d.id}">Retirer</button></li>`).join('')}</ul>
+      <button type="button" id="pair-new">Ajouter un téléphone</button>
+      <div id="qr"></div>
+    </section>
+    <section class="card"><h2>La mascotte</h2>
+      <form id="mascot" class="stack">
+        <label>Nom<input name="name" value="${esc(b.mascot.name)}" maxlength="24"></label>
+        <label>Couleur<input type="range" name="hue" min="0" max="359" value="${b.mascot.hue}"></label>
+        <div class="swatch" style="--h:${b.mascot.hue}"></div>
+        <button type="submit">Enregistrer</button>
+      </form>
+    </section>`;
+
+  document.getElementById('push-toggle')?.addEventListener('click', async () => {
+    if (me.push) { await api('/api/me/push', 'PUT', { subscription: null }); return settings(); }
+    if (await Notification.requestPermission() !== 'granted') return toast('Notifications refusées dans le navigateur');
+    const { publicKey } = await api('/api/vapid');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+    await api('/api/me/push', 'PUT', { subscription: sub.toJSON() });
+    toast('Notifications activées 🔔');
+    settings();
+  });
+  document.getElementById('push-test')?.addEventListener('click', async () => {
+    const r = await api('/api/me/test-push', 'POST');
+    toast(r.sent ? 'Envoyée !' : 'Rien envoyé');
+  });
+  $app.querySelectorAll('input[name="notify"]').forEach((i) => i.addEventListener('change', () => {
+    api('/api/me/notify', 'PUT', { kinds: [...$app.querySelectorAll('input[name="notify"]:checked')].map((x) => x.value) });
+  }));
+  document.getElementById('pair-new').addEventListener('click', async () => {
+    const p = await api('/api/pairing', 'POST');
+    const qr = window.qrcode(0, 'M');
+    qr.addData(p.url);
+    qr.make();
+    document.getElementById('qr').innerHTML = `${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}
+      <p class="muted center">À scanner avec le nouveau téléphone. Valable 10 minutes, une seule fois.</p>`;
+  });
+  const mf = document.getElementById('mascot');
+  mf.hue.addEventListener('input', () => mf.querySelector('.swatch').style.setProperty('--h', mf.hue.value));
+  mf.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await api('/api/mascot', 'PUT', { name: mf.name.value, hue: Number(mf.hue.value) });
+    toast('Mascotte mise à jour ✔');
+  });
+}
+
+// ------------------------------------------------------------------ shared actions
+
+$app.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-check],[data-uncheck],[data-delete],[data-require],[data-revoke]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.check) await api(`/api/tasks/${d.check}/check`, 'POST');
+  if (d.uncheck) await api(`/api/tasks/${d.uncheck}/uncheck`, 'POST');
+  if (d.delete) { if (!confirm('Supprimer cette tâche ?')) return; await api(`/api/tasks/${d.delete}`, 'DELETE'); }
+  if (d.require) {
+    const slot = $app.querySelector(`[data-require-slot="${d.require}"]`).value || null;
+    await api(`/api/bonus/${d.require}/require`, 'POST', { date: isoDay(new Date()), slot });
+    toast('Ajoutée aux tâches du jour ✔');
+  }
+  if (d.revoke) { if (!confirm('Retirer ce téléphone ?')) return; await api(`/api/devices/${d.revoke}`, 'DELETE'); }
+  show(tab);
+});
+
+$tabs.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (b) show(b.dataset.tab);
+});
+
+const SCREENS = { today, add, plan, settings };
+async function show(name) {
+  tab = name;
+  $tabs.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false'));
+  try { await SCREENS[name](); } catch (err) { if (err.message !== 'unpaired') console.error(err); }
+}
+
+function start() {
+  if (!localStorage.getItem(KEY)) return pairScreen();
+  $tabs.hidden = false;
+  show(tab);
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tab === 'today' && localStorage.getItem(KEY)) show('today'); });
+start();

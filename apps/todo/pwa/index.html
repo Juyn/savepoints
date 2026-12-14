@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7a2fd6">
+  <title>Savepoints</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main id="app" aria-live="polite"></main>
+  <nav id="tabs" hidden>
+    <button type="button" data-tab="today"><span aria-hidden="true">📋</span>Aujourd'hui</button>
+    <button type="button" data-tab="add"><span aria-hidden="true">➕</span>Ajouter</button>
+    <button type="button" data-tab="plan"><span aria-hidden="true">🗓️</span>Routines</button>
+    <button type="button" data-tab="settings"><span aria-hidden="true">⚙️</span>Réglages</button>
+  </nav>
+  <div id="toast" role="status" hidden></div>
+  <script src="/vendor/qrcode.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
