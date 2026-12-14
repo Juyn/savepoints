@@ -44,6 +44,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const stage = $('.sp-stage');
   let state = null;
   let mascotName = null;
+  let mascot3d = null;        // the real-time 3D Pompon, when WebGL is there
+  let mascot3dLoading = null;
   let activeSlot = null;
   let sheet = null; // { kind: 'bonus' } | { kind: 'steps', task, done:Set }
 
@@ -65,6 +67,24 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     pairing();
   }
 
+  // The 3D mascot needs WebGL; without it (or with ?mascot=svg) the SVG one stays.
+  function webgl() {
+    if (new URLSearchParams(location.search).get('mascot') === 'svg') return false;
+    try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; }
+  }
+  function load3d(hue) {
+    if (mascot3dLoading || !webgl()) return;
+    mascot3dLoading = import('./mascot3d.js')
+      .then(({ createMascot3D }) => {
+        const box = $('.sp-mascot');
+        box.innerHTML = '';
+        box.classList.add('sp-3d');
+        return createMascot3D(box, { hue, vendor: `${api}/vendor` });
+      })
+      .then((m) => { mascot3d = m; if (state) m.setMood(state.mood.mood, state.mood.energy); })
+      .catch((e) => { console.warn('mascotte 3D indisponible, repli SVG', e); mascotName = null; $('.sp-mascot').classList.remove('sp-3d'); if (state) render(state); });
+  }
+
   async function check(id) {
     render(await call(`/api/tasks/${id}/check`, 'POST'));
     celebrate();
@@ -84,8 +104,13 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     stage.style.setProperty('--hue-shift', `${(b.mascot.hue ?? 270) - 270}deg`);
     if (mascotName !== b.mascot.name) {
       mascotName = b.mascot.name;
-      $('.sp-mascot').innerHTML = mascotSVG(esc(mascotName));
+      if (!mascot3dLoading) $('.sp-mascot').innerHTML = mascotSVG(esc(mascotName));
       $('.sp-name').textContent = mascotName;
+      load3d(b.mascot.hue ?? 270);
+    }
+    if (mascot3d) {
+      mascot3d.setMood(mood.mood, mood.energy);
+      if (mascot3d.hue !== b.mascot.hue) { mascot3d.setHue(b.mascot.hue ?? 270); mascot3d.hue = b.mascot.hue; }
     }
     $('.sp-bubble').textContent = mood.reason;
 
@@ -244,7 +269,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   }
 
   function celebrate() {
-    bump();
+    if (mascot3d) mascot3d.celebrate(); else bump();
     const box = $('.sp-confetti');
     const colors = ['#ffc531', '#ff6b8a', '#5ec8ff', '#7ee081', '#b39dff'];
     box.innerHTML = Array.from({ length: 28 }, (_, i) => {
@@ -289,6 +314,6 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     refresh,
     // The kiosk's idle timer can ask where to go back: the todo while a slot runs.
     homePage: () => (activeSlot && state?.mood.mood === 'encourage' ? 'todo' : null),
-    destroy: () => clearInterval(timer),
+    destroy: () => { clearInterval(timer); mascot3d?.dispose(); },
   };
 }

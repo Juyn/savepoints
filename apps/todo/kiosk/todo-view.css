@@ -39,6 +39,7 @@
 .sp-stage[data-mood="sad"] { background-color: #d9e5f1; }
 
 .sp-mascot { width: min(88%, 520px); }
+.sp-mascot.sp-3d { aspect-ratio: 1 / 1; max-height: 70vh; }
 .sp-mascot svg { width: 100%; height: auto; overflow: visible; display: block; }
 .sp-name { font-size: 34px; font-weight: 800; margin-top: 4px; }
 .sp-bubble {
