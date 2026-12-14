@@ -299,7 +299,7 @@ def add_fur(obj, parents, children, length, comb=(0, 0, -0.45), radius=0.0034, c
     s.type = 'HAIR'
     s.count = max(10, int(parents * k))
     s.hair_step = 7
-    s.render_step = 5
+    s.render_step = 3                        # 8 segments a strand: enough for short fur, and it keeps memory in check
     s.display_step = 3
     s.emit_from = 'FACE'
     s.distribution = 'RAND'
@@ -423,7 +423,7 @@ for v in body.data.vertices:
         length *= 1.0 + 0.18 * smoothstep(0.75, 1.0, p.z / C)             # a tuft on top
     g_density.add([v.index], dens, 'REPLACE')
     g_length.add([v.index], min(1.0, length / 1.18), 'REPLACE')
-add_fur(body, 15000, 80, 0.34, density_group='density', length_group='length')
+add_fur(body, 15000, 70, 0.34, density_group='density', length_group='length')
 
 # ------------------------------------------------------------------ mouth: lips, gums, teeth, tongue
 lip_mat, _ = principled('lip', hsl(args.hue + 12, 0.55, 0.07), 0.45, coat=0.15, sss=0.3, sss_scale=0.03)
@@ -713,7 +713,7 @@ cy.max_bounces = 10
 cy.transmission_bounces = 10
 cy.transparent_max_bounces = 12
 scene.cycles_curves.shape = 'RIBBONS'
-scene.cycles_curves.subdivisions = 3
+scene.cycles_curves.subdivisions = 2
 r.resolution_x = r.resolution_y = args.size
 r.resolution_percentage = 100
 r.film_transparent = args.transparent
