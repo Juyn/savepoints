@@ -70,6 +70,17 @@ class Mood(Base):
         self.assertEqual(self.mood(at(MONDAY, "09:00"))["mood"], "content")  # then calmer
         self.assertEqual(self.mood(at(MONDAY, "10:00"))["mood"], "neutral")  # then back to neutral
 
+    def test_tasks_done_ahead_of_the_slot_count(self):
+        """The tablet lets the next routine be done early: it counts as soon as it is checked."""
+        early = at(MONDAY, "16:00")                       # "ecole" starts at 16:30
+        for tid in self.routine_ids("ecole"):
+            store.check(self.db, tid, early)
+        b = board(self.db, early)
+        slot = next(s for s in b["slots"] if s["key"] == "ecole")
+        self.assertEqual((slot["status"], slot["done"], slot["total"]), ("upcoming", slot["total"], slot["total"]))
+        self.assertEqual(self.mood(at(MONDAY, "16:35"))["mood"], "joy")          # nothing left when it starts
+        self.assertEqual(self.mood(at(MONDAY, "18:10"))["mood"], "joy")          # and nothing forgotten after
+
     def test_pensive_with_few_forgotten(self):
         for tid in self.routine_ids("matin")[:3]:
             store.check(self.db, tid, at(MONDAY, "07:20"))

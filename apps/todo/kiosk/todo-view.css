@@ -102,7 +102,6 @@
   touch-action: manipulation;
 }
 .sp-task:active { transform: scale(.98); }
-.sp-task:disabled { opacity: .55; cursor: default; }
 .sp-icon { font-size: 46px; width: 60px; text-align: center; flex: none; }
 .sp-label { flex: 1; font-size: 30px; font-weight: 700; line-height: 1.15; }
 .sp-label small { display: block; font-size: 18px; color: var(--sp-soft); font-weight: 600; }

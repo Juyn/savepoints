@@ -119,12 +119,16 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const seen = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; syncMascot(); });
   seen.observe(stage);
 
+  // A routine is complete when all its mandatory tasks are done, whether its time has come or not.
+  const routineOf = (id) => state.slots.find((s) => s.tasks.some((t) => t.id === id));
+  const complete = (slot) => !!slot && slot.total > 0 && slot.done === slot.total;
+
   async function check(id) {
-    const before = state.mood.mood;
+    const wasComplete = complete(routineOf(id));
     const bonus = state.bonusCatalog.some((t) => t.id === id);
     render(await call(`/api/tasks/${id}/check`, 'POST'));
     // a bonus makes her proud; the task that completes the routine gets the big party
-    celebrate(bonus ? 'bonus' : state.mood.mood === 'joy' && before !== 'joy' ? 'all-done' : 'check');
+    celebrate(bonus ? 'bonus' : complete(routineOf(id)) && !wasComplete ? 'all-done' : 'check');
   }
 
   async function uncheck(id) {
@@ -158,7 +162,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     $('.sp-timeline').innerHTML = b.slots.map((s) => `
       <span class="sp-chip sp-${s.status}${s.total && s.done === s.total ? ' sp-complete' : ''}">
         ${esc(s.label)} <small>${s.start}</small>
-        ${s.status !== 'upcoming' && s.total ? `<b>${s.done}/${s.total}</b>` : ''}
+        ${s.total && (s.status !== 'upcoming' || s.done) ? `<b>${s.done}/${s.total}</b>` : ''}
       </span>`).join('');
 
     const shown = active
@@ -174,20 +178,21 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
           <h2 class="sp-title">${shown.status === 'active' ? '' : '<span class="sp-next">Bientôt · </span>'}${esc(shown.label)}</h2>
           <span class="sp-hours">${shown.start} – ${shown.end}</span>
         </header>
-        ${shown.status === 'active' ? `<div class="sp-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>` : ''}
-        <ul class="sp-tasks">${shown.tasks.map((t) => taskItem(t, shown.status !== 'active')).join('')}</ul>`;
+        <div class="sp-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+        <ul class="sp-tasks">${shown.tasks.map(taskItem).join('')}</ul>`;
     }
 
     $('.sp-day').innerHTML = b.dayTasks.length
-      ? `<h3 class="sp-subtitle">Dans la journée</h3><ul class="sp-tasks sp-small">${b.dayTasks.map((t) => taskItem(t, false)).join('')}</ul>`
+      ? `<h3 class="sp-subtitle">Dans la journée</h3><ul class="sp-tasks sp-small">${b.dayTasks.map(taskItem).join('')}</ul>`
       : '';
     if (sheet?.kind === 'bonus') renderBonus();
   }
 
-  function taskItem(t, locked) {
+  // The next routine can be done ahead of its time: its tasks are never locked.
+  function taskItem(t) {
     return `<li>
       <button type="button" class="sp-task${t.done ? ' sp-done' : ''}${t.mandatory ? '' : ' sp-optional'}"
-        data-task="${t.id}" ${locked ? 'disabled' : ''} aria-pressed="${t.done}">
+        data-task="${t.id}" aria-pressed="${t.done}">
         <span class="sp-icon">${esc(t.icon)}</span>
         <span class="sp-label">${esc(t.title)}${t.steps ? `<small>${t.steps.length} étapes</small>` : ''}</span>
         <span class="sp-check" aria-hidden="true"></span>

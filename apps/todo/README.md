@@ -21,6 +21,8 @@ apps/todo/
 - **Mood rules.** During a slot the mascot encourages and brightens with each task; all done =
   joy; a slot ended with a few forgotten tasks = pensive, most forgotten = sad; the mood drifts
   back to neutral after 90 minutes; bonus tasks lift it (★ = 1 point, 2 points = one step).
+- **Ahead of time.** Between two slots the tablet shows the next routine, and its tasks can be
+  checked before it starts: they count at once, and the slot opens already (partly) done.
 - **Web Push** is implemented in `webpush.py` (RFC 8291 + RFC 8292) because `pywebpush` is not
   packaged in Debian 13; the encryption is tested against the RFC's own test vector.
 
