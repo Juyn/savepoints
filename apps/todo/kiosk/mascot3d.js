@@ -6,6 +6,11 @@
 //   m.setMood('pensive', 0.3); m.celebrate(); m.poke(); m.setHue(200); m.dispose();
 //
 // Moods: neutral, encourage, joy, content, pensive, sad (same as the server's mood engine).
+//
+// Motion rules (the person found constant motion unnatural, 2026-12-14): at rest he is STILL and only
+// breathes, blinks and shifts his gaze now and then. Nothing oscillates forever: no sway, no wind in the
+// fur, no jelly wobble (springs are close to critical damping, jumps are one ballistic arc). The body
+// only turns for a wide, deliberate look, after the eyes. Gestures are rare and separated by long rests.
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -26,14 +31,27 @@ class Spring {
   kick(v) { this.vel += v; }
 }
 
+// A jump: one arc under gravity, then he lands and stays down (no bouncing).
+class Jump {
+  constructor(gravity = 6) { this.value = 0; this.vel = 0; this.g = gravity; this.impact = 0; }
+  jump(height) { if (this.value === 0) this.vel = Math.sqrt(2 * this.g * height); }
+  step(dt) {
+    if (this.value === 0 && this.vel === 0) return 0;
+    this.vel -= this.g * dt;
+    this.value += this.vel * dt;
+    if (this.value <= 0) { this.impact = -this.vel; this.value = 0; this.vel = 0; }
+    return this.value;
+  }
+}
+
 // What each mood looks like (targets for the springs) and how it behaves.
 const MOODS = {
-  neutral:   { lid: 0.92, lower: 0.0, brow: 0.0, browY: 0.0, smile: 0.45, open: 0.05, teeth: 0.0, frown: 0, wave: 0, arms: 0.1, breath: 1.0, bounce: 0.0, idleEvery: [3, 7], actions: ['look', 'look', 'tilt', 'shake', 'wave', 'yawn', 'hop'] },
-  encourage: { lid: 1.0, lower: 0.0, brow: 0.0, browY: 0.04, smile: 0.7, open: 0.2, teeth: 0.2, frown: 0, wave: 0, arms: 0.3, breath: 1.2, bounce: 0.0, idleEvery: [2, 5], actions: ['nudge', 'look', 'hop', 'wave', 'tilt'] },
-  joy:       { lid: 1.0, lower: 0.55, brow: 0.0, browY: 0.07, smile: 1.0, open: 0.75, teeth: 1.0, frown: 0, wave: 0, arms: 0.9, breath: 1.4, bounce: 1.0, idleEvery: [3, 6], actions: ['wave', 'look', 'hop', 'tilt', 'wave', 'spin'] },
-  content:   { lid: 0.85, lower: 0.35, brow: 0.0, browY: 0.03, smile: 0.85, open: 0.3, teeth: 0.5, frown: 0, wave: 0, arms: 0.25, breath: 1.0, bounce: 0.0, idleEvery: [3, 7], actions: ['look', 'tilt', 'hop', 'wave'] },
-  pensive:   { lid: 0.72, lower: 0.0, brow: 0.35, browY: 0.02, smile: 0.0, open: 0.0, teeth: 0.0, frown: 0.15, wave: 1.0, arms: -0.1, breath: 0.8, bounce: 0.0, idleEvery: [3, 6], actions: ['ponder', 'look', 'tilt', 'sigh'] },
-  sad:       { lid: 0.55, lower: 0.0, brow: 0.7, browY: -0.02, smile: 0.0, open: 0.1, teeth: 0.0, frown: 1.0, wave: 0, arms: -0.35, breath: 0.6, bounce: 0.0, idleEvery: [4, 8], actions: ['sigh', 'look', 'sniff'] },
+  neutral:   { lid: 0.92, lower: 0.0, brow: 0.0, browY: 0.0, smile: 0.45, open: 0.05, teeth: 0.0, frown: 0, wave: 0, arms: 0.1, breath: 1.0, idleEvery: [6, 12], actions: ['look', 'tilt', 'look', 'yawn', 'wave'] },
+  encourage: { lid: 1.0, lower: 0.0, brow: 0.0, browY: 0.04, smile: 0.7, open: 0.2, teeth: 0.2, frown: 0, wave: 0, arms: 0.3, breath: 1.2, idleEvery: [4.5, 8], actions: ['nudge', 'look', 'tilt', 'wave'] },
+  joy:       { lid: 1.0, lower: 0.55, brow: 0.0, browY: 0.07, smile: 1.0, open: 0.75, teeth: 1.0, frown: 0, wave: 0, arms: 0.9, breath: 1.4, idleEvery: [4, 7], actions: ['wave', 'hop', 'tilt', 'look', 'spin'] },
+  content:   { lid: 0.85, lower: 0.35, brow: 0.0, browY: 0.03, smile: 0.85, open: 0.3, teeth: 0.5, frown: 0, wave: 0, arms: 0.25, breath: 1.0, idleEvery: [6, 11], actions: ['look', 'tilt', 'wave', 'shake'] },
+  pensive:   { lid: 0.72, lower: 0.0, brow: 0.35, browY: 0.02, smile: 0.0, open: 0.0, teeth: 0.0, frown: 0.15, wave: 1.0, arms: -0.1, breath: 0.8, idleEvery: [6, 11], actions: ['ponder', 'look', 'sigh', 'tilt'] },
+  sad:       { lid: 0.55, lower: 0.0, brow: 0.7, browY: -0.02, smile: 0.0, open: 0.1, teeth: 0.0, frown: 1.0, wave: 0, arms: -0.35, breath: 0.6, idleEvery: [7, 13], actions: ['sigh', 'look', 'sniff'] },
 };
 
 const FUR_VERTEX = /* glsl */`
@@ -55,8 +73,7 @@ const FUR_VERTEX = /* glsl */`
     float h = aShell * uLen * lenMask;
     vec3 p = position + n * h;
     float bend = aShell * aShell;
-    float wind = sin(uTime * 1.7 + position.x * 3.0 + position.y * 2.0) * 0.012;
-    p += (uGravity + uLag + vec3(wind, 0.0, wind * 0.5)) * bend * lenMask;
+    p += (uGravity + uLag) * bend * lenMask;      // still at rest: the coat only moves when he does
     // combed: strands lie down along the surface (towards the ground, a bit outwards), so the coat
     // reads as flowing fur instead of a carpet of dots seen end-on
     vec3 down = vec3(position.x * 0.35, -1.0, 0.0);
@@ -89,13 +106,17 @@ const FUR_FRAGMENT = /* glsl */`
   }
   void main() {
     vec4 f = strand(vPos * (uDensity / 44.0), normalize(vPos));
+    float alpha = 1.0;
     if (vShell > 0.001) {
       float strandLen = mix(0.45, 1.0, f.g);
       if (vShell > strandLen) discard;
       float t = vShell / strandLen;
       // thick at the root, thin soft tip
       float radius = 0.68 * (1.0 - pow(t, 1.15));
-      if (f.r > radius) discard;
+      // soft edge about a pixel wide: hard-cut strands crawl and sparkle at the slightest movement
+      float edge = clamp(fwidth(f.r) * 1.2, 0.015, 0.35);
+      alpha = 1.0 - smoothstep(radius - edge, radius + edge, f.r);
+      if (alpha < 0.03) discard;
     }
     vec3 N = normalize(vNormal);
     float diff = dot(N, normalize(uLight)) * 0.5 + 0.5;
@@ -105,7 +126,7 @@ const FUR_FRAGMENT = /* glsl */`
     col *= mix(0.86, 1.12, f.b) * mix(0.92, 1.05, f.g);   // strands and tufts not all the same shade
     col *= ao * (0.45 + 0.75 * diff);
     col += uTip * rim * 0.35 * vShell;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -167,7 +188,11 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   function furMaterial(overrides = {}) {
     const u = { ...furUniforms };
     for (const [k, v] of Object.entries(overrides)) u[k] = { value: v };
-    const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: FUR_VERTEX, fragmentShader: FUR_FRAGMENT });
+    // shells are drawn from the skin outwards, so plain blending gives the strands soft edges. They do
+    // not write depth: a half-transparent strand edge would otherwise punch a hole in the limb behind it.
+    const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: FUR_VERTEX, fragmentShader: FUR_FRAGMENT, transparent: true, depthWrite: false });
+    // the skin under the coat is opaque and is what occludes; it shares the uniforms, so hue and lag follow
+    m.userData.skin = new THREE.ShaderMaterial({ uniforms: u, vertexShader: FUR_VERTEX, fragmentShader: FUR_FRAGMENT });
     furMaterials.push(m);
     return m;
   }
@@ -177,7 +202,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     g.attributes.position = base.attributes.position;
     g.attributes.normal = base.attributes.normal;
     const layers = new Float32Array(count);
-    for (let i = 0; i < count; i++) layers[i] = i / (count - 1);
+    for (let i = 0; i < count; i++) layers[i] = count > 1 ? i / (count - 1) : 0;
     g.setAttribute('aShell', new THREE.InstancedBufferAttribute(layers, 1));
     g.instanceCount = count;
     return g;
@@ -187,6 +212,11 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     const base = new THREE.IcosahedronGeometry(radius, detail);
     const mesh = new THREE.Mesh(furGeometry(base, shells), material);
     mesh.frustumCulled = false;
+    mesh.renderOrder = 1;
+    const skin = new THREE.Mesh(furGeometry(base, 1), material.userData.skin);
+    skin.frustumCulled = false;
+    skin.raycast = () => {};                 // touches are tested against the coat mesh only
+    mesh.add(skin);
     furMeshes.push(mesh);
     return mesh;
   }
@@ -268,6 +298,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   );
   mouth.scale.copy(bodyFur.scale);
   // phi = PI/2 is +Z in three.js spheres, so the patch is already centred on the face
+  mouth.renderOrder = 2;          // over the coat, which is now blended too
   body.add(mouth);
   let lastMouthKey = '';
   // teeth: a strip rendered in Blender (assets/teeth.png, gum on top), cut in slices that follow the lip
@@ -353,19 +384,22 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
 
   // ------------------------------------------------------------ animation state
   const s = {
-    hop: new Spring(0, 90, 9),          // root height
-    squash: new Spring(1, 160, 11),     // body scale y
-    tilt: new Spring(0, 60, 9),         // z rotation
-    yaw: new Spring(0, 50, 10),         // y rotation
-    pitch: new Spring(0, 60, 10),       // x rotation
-    lookX: new Spring(0, 140, 16), lookY: new Spring(0, 140, 16),
-    lid: new Spring(1, 260, 22), lower: new Spring(0, 120, 16),
-    brow: new Spring(0, 90, 13), browY: new Spring(0, 90, 13),
-    smile: new Spring(0.45, 70, 13), open: new Spring(0.05, 90, 13), teeth: new Spring(0, 70, 13),
-    frown: new Spring(0, 70, 13), wave: new Spring(0, 70, 13),
-    armL: new Spring(0.1, 70, 8), armR: new Spring(0.1, 70, 8),
-    breath: new Spring(1, 20, 8), bounce: new Spring(0, 20, 8),
+    hop: new Jump(),                    // root height: one arc, no bounce
+    squash: new Spring(1, 170, 20),     // body scale y: a single soft overshoot on landing
+    tilt: new Spring(0, 55, 14),        // z rotation
+    yaw: new Spring(0, 60, 15),         // y rotation
+    pitch: new Spring(0, 60, 15),       // x rotation
+    lookX: new Spring(0, 320, 34), lookY: new Spring(0, 320, 34),     // eyes: quick, and they never overshoot
+    turnX: new Spring(0, 18, 8.5), turnY: new Spring(0, 18, 8.5),     // body following a wide look, slowly
+    lid: new Spring(1, 260, 30), lower: new Spring(0, 120, 21),
+    brow: new Spring(0, 90, 18), browY: new Spring(0, 90, 18),
+    smile: new Spring(0.45, 70, 16), open: new Spring(0.05, 90, 18), teeth: new Spring(0, 70, 16),
+    frown: new Spring(0, 70, 16), wave: new Spring(0, 70, 16),
+    armL: new Spring(0.1, 60, 14), armR: new Spring(0.1, 60, 14),
+    breath: new Spring(1, 20, 9),
   };
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let lastAction = '';
   let mood = 'neutral';
   let preset = MOODS.neutral;
   let energy = 0.5;
@@ -386,7 +420,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     s.smile.target = preset.smile; s.open.target = preset.open; s.teeth.target = preset.teeth;
     s.frown.target = preset.frown; s.wave.target = preset.wave;
     s.armL.target = preset.arms; s.armR.target = preset.arms;
-    s.breath.target = preset.breath; s.bounce.target = preset.bounce;
+    s.breath.target = preset.breath;
     s.pitch.target = mood === 'sad' ? 0.12 : 0;
     s.tilt.target = 0;
   }
@@ -394,8 +428,8 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   // ------------------------------------------------------------ behaviours
   const ACTIONS = {
     look() {
-      const n = Math.floor(rand(2, 4));
-      for (let i = 0; i < n; i++) after(i * rand(0.5, 0.9), () => lookAt(rand(-0.9, 0.9), rand(-0.5, 0.6), 0.8));
+      const n = Math.random() < 0.5 ? 1 : 2;      // one or two unhurried looks, each held, then back to you
+      for (let i = 0; i < n; i++) after(i * rand(1.3, 1.9), () => lookAt(rand(-0.8, 0.8), rand(-0.3, 0.4), 1.6));
     },
     tilt() {
       s.tilt.target = pick([-1, 1]) * rand(0.12, 0.22);
@@ -404,16 +438,16 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     },
     hop() {
       s.squash.kick(-2.2);
-      after(0.12, () => { s.hop.kick(rand(2.4, 3) * (0.8 + energy * 0.3)); s.squash.kick(1.6); });
-      after(0.1, () => { s.armL.kick(-8); s.armR.kick(-8); });
+      after(0.14, () => { s.hop.jump(0.10 * (0.8 + energy * 0.4)); s.squash.kick(1.2); });
+      after(0.1, () => { s.armL.kick(-5); s.armR.kick(-5); });
     },
     spin() {
       s.squash.kick(-2);
-      after(0.12, () => { s.hop.kick(3.2); s.yaw.target += TAU; });
+      after(0.14, () => { s.hop.jump(0.14); s.yaw.target += TAU; });
       after(1.6, () => { s.yaw.value -= TAU; s.yaw.target -= TAU; });
     },
     shake() {
-      for (let i = 0; i < 6; i++) after(i * 0.07, () => s.yaw.kick(i % 2 ? 6 : -6));
+      for (let i = 0; i < 5; i++) after(i * 0.08, () => s.yaw.kick(i % 2 ? 5 : -5));
       s.lid.target = 0.1;
       after(0.5, () => { s.lid.target = preset.lid; });
     },
@@ -431,7 +465,6 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
       lookAt(0.95, -0.1, 1.6);
       s.tilt.target = -0.12;
       s.armR.target = 1.6;
-      after(0.3, () => s.hop.kick(1.6));
       after(1.5, () => { s.tilt.target = 0; s.armR.target = preset.arms; });
     },
     ponder() {
@@ -447,7 +480,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
       after(1.8, () => { applyMood(); s.squash.target = 1; });
     },
     sniff() {
-      for (let i = 0; i < 3; i++) after(i * 0.18, () => s.squash.kick(i % 2 ? 1.2 : -1.2));
+      for (let i = 0; i < 2; i++) after(i * 0.22, () => s.squash.kick(-0.8));
       lookAt(0, -0.6, 1.2);
     },
   };
@@ -465,8 +498,15 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     pointer = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) };
     pointerAt = time;
   }
-  window.addEventListener('pointermove', onPointer, { passive: true });
-  window.addEventListener('pointerdown', onPointer, { passive: true });
+  // Like a finger on the tablet: he looks where you press and follows a drag, not a hovering mouse.
+  let pressing = false;
+  const onDown = (e) => { pressing = true; onPointer(e); };
+  const onMove = (e) => { if (pressing) onPointer(e); };
+  const onUp = () => { pressing = false; };
+  window.addEventListener('pointerdown', onDown, { passive: true });
+  window.addEventListener('pointermove', onMove, { passive: true });
+  window.addEventListener('pointerup', onUp, { passive: true });
+  window.addEventListener('pointercancel', onUp, { passive: true });
   canvas.addEventListener('pointerdown', (e) => {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
@@ -478,7 +518,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     s.squash.kick(-3.5);
     s.lid.target = 0.9; s.lower.target = 0.6; s.open.target = 0.8; s.smile.target = 1; s.teeth.target = 1;
     s.armL.kick(-6); s.armR.kick(-6);
-    after(0.15, () => s.hop.kick(1.8));
+    after(0.15, () => s.hop.jump(0.05));
     after(0.7, applyMood);
     actionLock = 1;
   }
@@ -487,7 +527,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     s.squash.kick(-3);
     s.lid.target = 0.9; s.lower.target = 0.6; s.smile.target = 1; s.open.target = 0.9; s.teeth.target = 1;
     s.armL.target = 2.6; s.armR.target = 2.6;
-    after(0.12, () => { s.hop.kick(4.2); s.yaw.target += TAU; });
+    after(0.14, () => { s.hop.jump(0.2); s.yaw.target += TAU; });
     after(1.7, () => { s.yaw.value -= TAU; s.yaw.target -= TAU; applyMood(); });
     actionLock = 2;
   }
@@ -498,6 +538,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   let visible = true;
   const frameTimes = [];
   let prevBodyY = 0, prevYaw = 0;
+  let breathPhase = 0;
 
   function resize() {
     const w = container.clientWidth || 300, h = container.clientHeight || 300;
@@ -538,18 +579,28 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     // idle behaviours
     nextIdle -= dt;
     if (nextIdle <= 0 && actionLock === 0) {
-      doAction(pick(preset.actions));
+      if (!reducedMotion.matches) {
+        lastAction = pick(preset.actions.filter((a) => a !== lastAction));     // never the same gesture twice
+        doAction(lastAction);
+      }
       nextIdle = rand(...preset.idleEvery);
     }
 
     // gaze: touches first, then deliberate looks, then small saccades
     lookHold -= dt;
-    if (pointer && time - pointerAt < 2.5) {
+    if (pointer && (pressing || time - pointerAt < 2.5)) {
+      if (pressing) pointerAt = time;
       s.lookX.target = clamp(pointer.x * 1.1, -1, 1);
       s.lookY.target = clamp(pointer.y * 0.9 + 0.1, -1, 1);
-    } else if (lookHold <= 0 && Math.random() < dt * 0.9) {
-      lookAt(rand(-0.35, 0.35), rand(-0.2, 0.25), rand(0.6, 1.8));
+    } else if (lookHold <= 0) {
+      // fixations: he mostly looks at you, sometimes a little aside, and holds each one for a while
+      if (Math.random() < 0.45) lookAt(0, 0.05, rand(2.5, 5));
+      else lookAt(rand(-0.25, 0.25), rand(-0.12, 0.15), rand(1.8, 4));
     }
+    // the body only turns for a wide look, and after the eyes
+    const wide = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.4);
+    s.turnX.target = wide(s.lookX.target) * 0.22;
+    s.turnY.target = wide(s.lookY.target) * -0.08;
 
     // blinking (more often when tired or sad)
     nextBlink -= dt;
@@ -562,18 +613,18 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     const springs = Object.values(s);
     for (let left = dt; left > 1e-6; left -= 1 / 120) { const h = Math.min(left, 1 / 120); for (const sp of springs) sp.step(h); }
 
-    // breathing and the joyful bounce
-    const breath = Math.sin(time * TAU * (0.22 + 0.06 * s.breath.value)) * 0.018 * s.breath.value;
-    const sway = Math.sin(time * TAU * 0.45) * 0.07 * s.bounce.value;   // happy, slow side-to-side sway
+    // breathing: slow and slight, the only thing that never stops
+    breathPhase += dt * TAU * (0.14 + 0.07 * s.breath.value);
+    const breath = Math.sin(breathPhase) * 0.007 * s.breath.value;
 
-    root.position.y = Math.max(0, s.hop.value * 0.06);
-    if (s.hop.value < 0) { s.hop.value = 0; s.hop.vel = Math.abs(s.hop.vel) * 0.25; s.squash.kick(-1.2); }
-    s.hop.target = 0;
+    root.position.y = s.hop.value;
+    if (s.hop.impact) { s.squash.kick(-1.1 * s.hop.impact); s.hop.impact = 0; }     // landing: one soft squash
 
-    const sy = s.squash.value * (1 + breath);
-    body.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-    body.position.y = (sy - 1) * 1.1;          // squash from the feet
-    body.rotation.set(s.pitch.value + s.lookY.value * -0.06, s.yaw.value + s.lookX.value * 0.18, s.tilt.value + sway);
+    const sq = s.squash.value;
+    const girth = 1 / Math.sqrt(sq);
+    body.scale.set(girth * (1 + breath * 0.6), sq * (1 + breath), girth * (1 + breath * 0.6));
+    body.position.y = (sq * (1 + breath) - 1) * 1.1;          // squash from the feet
+    body.rotation.set(s.pitch.value + s.turnY.value, s.yaw.value + s.turnX.value, s.tilt.value);
 
     // eyes
     const lidOpen = time < blinkUntil ? 0 : clamp(s.lid.value, 0, 1);
@@ -594,9 +645,9 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     armR.pivot.rotation.z = s.armR.value * 0.9 + 0.15;
 
     // fur follows motion with a lag (secondary motion), and droops a bit when sad
-    const vy = (root.position.y + body.position.y - prevBodyY) / Math.max(dt, 1e-3);
+    const vy = (root.position.y - prevBodyY) / Math.max(dt, 1e-3);          // jumps only: breathing must not stir the coat
     const vyaw = (body.rotation.y - prevYaw) / Math.max(dt, 1e-3);
-    prevBodyY = root.position.y + body.position.y;
+    prevBodyY = root.position.y;
     prevYaw = body.rotation.y;
     const lag = furUniforms.uLag.value;
     lag.x += ((-vyaw * 0.03) - lag.x) * Math.min(1, dt * 10);
@@ -626,7 +677,7 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
       mood = next;
       preset = MOODS[next];
       applyMood();
-      nextIdle = 0.4;
+      nextIdle = 1.2;
       if (wasSad && (next === 'joy' || next === 'content')) after(0.2, () => doAction('hop'));
     },
     celebrate,
@@ -638,8 +689,10 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
       cancelAnimationFrame(raf);
       ro.disconnect(); io.disconnect();
       document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('pointermove', onPointer);
-      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       renderer.dispose();
       canvas.remove();
     },
