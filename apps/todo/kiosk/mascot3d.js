@@ -88,13 +88,13 @@ const FUR_FRAGMENT = /* glsl */`
       vec3 tang = local - dot(local, n) * n;
       float strandLen = mix(0.55, 1.0, hash(cell + 7.0));
       if (vShell > strandLen) discard;
-      float radius = 0.5 * (1.0 - vShell / strandLen);
+      float radius = 0.42 * (1.0 - vShell / strandLen);
       if (length(tang) > radius) discard;
     }
     vec3 N = normalize(vNormal);
     float diff = dot(N, normalize(uLight)) * 0.5 + 0.5;
     float rim = pow(1.0 - max(N.z, 0.0), 2.5);
-    float ao = mix(0.35, 1.0, pow(vShell, 0.8));
+    float ao = mix(0.28, 1.0, pow(vShell, 0.7));
     vec3 col = mix(uColor, uTip, smoothstep(0.4, 1.0, vShell));
     col *= ao * (0.45 + 0.75 * diff);
     col += uTip * rim * 0.35 * vShell;
@@ -138,8 +138,8 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
   const hornColor = new THREE.Color();
   function applyHue(h) {
     const x = ((h % 360) + 360) % 360 / 360;
-    furColor.setHSL(x, 0.72, 0.5);
-    furTip.setHSL((x + 0.02) % 1, 0.85, 0.74);
+    furColor.setHSL(x, 0.70, 0.42);
+    furTip.setHSL((x + 0.02) % 1, 0.85, 0.72);
     skinColor.setHSL(x, 0.6, 0.42);
     hornColor.setHSL((x + 0.97) % 1, 0.55, 0.36);
   }
@@ -147,9 +147,9 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
 
   // ------------------------------------------------------------ fur
   const furUniforms = {
-    uLen: { value: 0.2 }, uTime: { value: 0 }, uGravity: { value: new THREE.Vector3(0, -0.05, 0) },
+    uLen: { value: 0.27 }, uTime: { value: 0 }, uGravity: { value: new THREE.Vector3(0, -0.05, 0) },
     uLag: { value: new THREE.Vector3() }, uColor: { value: furColor }, uTip: { value: furTip },
-    uDensity: { value: 46 }, uLight: { value: new THREE.Vector3(-0.45, 0.65, 0.6) }, uFaceClear: { value: 1 },
+    uDensity: { value: 58 }, uLight: { value: new THREE.Vector3(-0.45, 0.65, 0.6) }, uFaceClear: { value: 1 },
   };
   const furMaterials = [];
   function furMaterial(overrides = {}) {
@@ -191,15 +191,15 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
 
   // horns: a cone bent outwards
   function horn(side) {
-    const g = new THREE.ConeGeometry(0.13, 0.62, 24, 12);
+    const g = new THREE.ConeGeometry(0.17, 0.8, 24, 12);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i) + 0.31;          // 0 at the base, 0.62 at the tip
-      pos.setX(i, pos.getX(i) + side * 0.35 * (y * y));
+      const y = pos.getY(i) + 0.4;           // 0 at the base, 0.8 at the tip
+      pos.setX(i, pos.getX(i) + side * 0.3 * (y * y));
     }
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: hornColor, roughness: 0.35, clearcoat: 0.6 }));
-    m.position.set(side * 0.46, 0.98, 0.05);
+    m.position.set(side * 0.5, 1.12, 0.05);
     m.rotation.z = -side * 0.35;
     return m;
   }
@@ -213,10 +213,12 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     const g = c.getContext('2d');
     g.fillStyle = '#f7f4ee'; g.fillRect(0, 0, 512, 256);
     const cx = 128, cy = 128;
-    const grad = g.createRadialGradient(cx, cy, 8, cx, cy, 52);
-    grad.addColorStop(0, '#5fb4ff'); grad.addColorStop(0.7, '#2f78c4'); grad.addColorStop(1, '#1b3f73');
-    g.fillStyle = grad; g.beginPath(); g.arc(cx, cy, 52, 0, TAU); g.fill();
-    g.fillStyle = '#0c1226'; g.beginPath(); g.arc(cx, cy, 23, 0, TAU); g.fill();
+    const grad = g.createRadialGradient(cx, cy, 10, cx, cy, 66);
+    grad.addColorStop(0, '#9ad6ff'); grad.addColorStop(0.55, '#3d8ff0'); grad.addColorStop(0.9, '#1d55b8'); grad.addColorStop(1, '#0f2f6e');
+    g.fillStyle = grad; g.beginPath(); g.arc(cx, cy, 66, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2;
+    for (let a = 0; a < TAU; a += TAU / 28) { g.beginPath(); g.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34); g.lineTo(cx + Math.cos(a) * 60, cy + Math.sin(a) * 60); g.stroke(); }
+    g.fillStyle = '#070b1c'; g.beginPath(); g.arc(cx, cy, 29, 0, TAU); g.fill();
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -283,12 +285,20 @@ export async function createMascot3D(container, { hue = 270, vendor = '/vendor',
     g.fill();
     // teeth: small triangles hanging from the top lip
     if (p.teeth > 0.02) {
-      g.fillStyle = '#fffdf4';
-      const n = 7, size = 18 * p.teeth;
+      const n = 9;
       for (let i = 0; i < n; i++) {
-        const x = cx - w * 0.72 + (i + 0.5) * (w * 1.44 / n);
-        const y = top(x) - 2;
-        g.beginPath(); g.moveTo(x - size * 0.7, y); g.lineTo(x, y + size * 1.3); g.lineTo(x + size * 0.7, y); g.fill();
+        const t = (i + 0.5) / n * 2 - 1;                       // -1..1 along the lip
+        const x = cx + t * w * 0.8;
+        const size = 26 * p.teeth * (1 - 0.35 * Math.abs(t));
+        const y = top(x) - 3;
+        const tg = g.createLinearGradient(x - size, y, x + size, y + size * 1.6);
+        tg.addColorStop(0, '#ffffff'); tg.addColorStop(1, '#e6dccb');
+        g.fillStyle = tg;
+        g.beginPath();
+        g.moveTo(x - size * 0.62, y);
+        g.quadraticCurveTo(x - size * 0.45, y + size * 1.0, x, y + size * 1.5);
+        g.quadraticCurveTo(x + size * 0.45, y + size * 1.0, x + size * 0.62, y);
+        g.closePath(); g.fill();
       }
     }
     g.restore();
