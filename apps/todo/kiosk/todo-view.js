@@ -27,18 +27,18 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
 
   root.classList.add('sp-root');
   root.innerHTML = `
+    <div class="sp-main">
+      <nav class="sp-timeline" aria-label="Les moments de la journée"></nav>
+      <section class="sp-slot"></section>
+      <section class="sp-day"></section>
+      <button class="sp-bonus-btn" type="button"><span>✨</span> Bonus</button>
+    </div>
     <div class="sp-stage" data-mood="neutral">
       <div class="sp-bubble" aria-live="polite"></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
       <div class="sp-name"></div>
       <div class="sp-jar" aria-label="Cagnotte d'étoiles"><span class="sp-jar-star" aria-hidden="true">⭐</span><b class="sp-jar-n">0</b></div>
       <div class="sp-confetti" aria-hidden="true"></div>
-    </div>
-    <div class="sp-main">
-      <nav class="sp-timeline" aria-label="Les moments de la journée"></nav>
-      <section class="sp-slot"></section>
-      <section class="sp-day"></section>
-      <button class="sp-bonus-btn" type="button"><span>✨</span> Bonus</button>
     </div>
     <div class="sp-sheet" hidden></div>
     <div class="sp-pairing" hidden></div>`;
@@ -107,9 +107,27 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     mascot = made;
     box.classList.add('sp-3d');
     mascot.setMood(state.mood.mood, state.mood.energy);
+    strolling = null;
+    syncStroll();
     if (cue && Date.now() - cue.at < CUE_MS) react(cue.kind);
     cue = null;
   }
+
+  // Her strolls along the floor band. The module only walks when she is neutral or content (between
+  // routines, or once one is done); during a routine she stays by the list. Its walk is scheduled once
+  // per setIdle(true), and every spontaneous gesture pushes it back, so it is asked again now and then.
+  const STROLL_MS = 45000;
+  let strolling = null;
+  const strollWanted = () => !!state && ['neutral', 'content'].includes(state.mood.mood);
+  function syncStroll() {
+    if (!mascot) return;
+    const want = strollWanted();
+    if (want === strolling) return;
+    strolling = want;
+    if (want) mascot.setIdle(true, stage);
+    else mascot.setIdle(false);
+  }
+  setInterval(() => { if (mascot && strolling) mascot.setIdle(true, stage); }, STROLL_MS);
 
   // What the mascot does about an event. The mood is always set first (render), then the reaction.
   function react(kind) {
@@ -172,6 +190,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     $('.sp-jar-n').textContent = Math.max(0, (b.stars || 0) - flying);
     if (mascot) {
       mascot.setMood(mood.mood, mood.energy);
+      syncStroll();
       if (mascotHue !== b.mascot.hue) { mascotHue = b.mascot.hue; mascot.setHue(mascotHue); }
     } else syncMascot();
     $('.sp-bubble').textContent = mood.reason;

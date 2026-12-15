@@ -7,8 +7,9 @@
   --sp-accent: #7a2fd6;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(320px, 38%) 1fr;
-  gap: 28px;
+  /* the list on top, Pistache's floor band below it, across the whole width so she can stroll */
+  grid-template-rows: auto minmax(340px, 1fr);
+  gap: 18px;
   height: 100%;
   box-sizing: border-box;
   padding: 24px;
@@ -27,9 +28,10 @@
 /* ------------------------------------------------------------ stage & mascot */
 .sp-stage {
   position: relative;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  display: flex; align-items: flex-end; justify-content: center;
+  min-height: 0;
   border-radius: 36px;
-  background: radial-gradient(circle at 50% 60%, #ffffffcc, transparent 70%), #e9e4ff;
+  background: linear-gradient(#0000 78%, #ffffff8c 78%), radial-gradient(circle at 50% 60%, #ffffffcc, transparent 70%), #e9e4ff;
   transition: background-color .8s ease;
   overflow: hidden;
 }
@@ -39,12 +41,12 @@
 .sp-stage[data-mood="sad"] { background-color: #d9e5f1; }
 
 /* Pistache: her live canvas when it runs (.sp-3d), her picture otherwise. Same square either way. */
-.sp-mascot { width: min(88%, 520px, 70vh); aspect-ratio: 1 / 1; }
+.sp-mascot { height: 82%; max-width: 100%; aspect-ratio: 1 / 1; }
 .sp-still { display: block; width: 100%; height: 100%; object-fit: contain; }
 .sp-3d .sp-still { display: none; }
-.sp-name { font-size: 34px; font-weight: 800; margin-top: 4px; }
+.sp-name { position: absolute; left: 28px; top: 18px; font-size: 34px; font-weight: 800; }
 .sp-bubble {
-  position: relative; max-width: 88%; margin-bottom: 8px;
+  position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 1; max-width: 56%;
   background: #fff; border-radius: 24px; padding: 12px 20px;
   font-size: 24px; line-height: 1.2; text-align: center; font-weight: 700;
   box-shadow: 0 6px 0 #1d173314;
@@ -73,7 +75,8 @@
 }
 
 /* ------------------------------------------------------------ tasks */
-.sp-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; overflow-y: auto; padding-bottom: 8px; }
+.sp-main { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: 56vh; overflow-y: auto; padding-bottom: 8px; }
+.sp-timeline, .sp-main .sp-slot > .sp-head { padding-right: 230px; }
 .sp-timeline { display: flex; flex-wrap: wrap; gap: 10px; }
 .sp-chip {
   display: inline-flex; align-items: center; gap: 8px;
@@ -86,31 +89,31 @@
 .sp-chip.sp-complete { background: #d4f5e2; color: #146c3e; }
 
 .sp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.sp-title { margin: 0; font-size: 44px; line-height: 1.05; font-weight: 800; }
+.sp-title { margin: 0; font-size: 40px; line-height: 1.05; font-weight: 800; }
 .sp-next { color: var(--sp-soft); font-weight: 700; }
 .sp-hours { font-size: 22px; color: var(--sp-soft); white-space: nowrap; }
 .sp-subtitle { margin: 6px 0 0; font-size: 26px; color: var(--sp-soft); }
 .sp-progress { height: 18px; border-radius: 999px; background: #ffffff; margin: 14px 0 6px; overflow: hidden; }
 .sp-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffc531, #2fbf71); transition: width .6s ease; }
 
-.sp-tasks { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.sp-tasks { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .sp-task {
-  width: 100%; min-height: 92px; display: flex; align-items: center; gap: 18px;
-  padding: 14px 20px; border: 0; border-radius: 26px; background: var(--sp-card);
+  width: 100%; height: 100%; min-height: 84px; display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px; border: 0; border-radius: 26px; background: var(--sp-card);
   font: inherit; color: inherit; text-align: left; cursor: pointer;
   box-shadow: 0 6px 0 #1d173314; transition: transform .15s ease, background .3s ease;
   touch-action: manipulation;
 }
 .sp-task:active { transform: scale(.98); }
-.sp-icon { font-size: 46px; width: 60px; text-align: center; flex: none; }
-.sp-label { flex: 1; font-size: 30px; font-weight: 700; line-height: 1.15; }
+.sp-icon { font-size: 40px; width: 48px; text-align: center; flex: none; }
+.sp-label { flex: 1; font-size: 26px; font-weight: 700; line-height: 1.15; }
 .sp-label small { display: block; font-size: 18px; color: var(--sp-soft); font-weight: 600; }
-.sp-check { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 4px solid #cfc9e6; position: relative; }
+.sp-check { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 4px solid #cfc9e6; position: relative; }
 .sp-done { background: #e6f8ee; }
 .sp-done .sp-label { color: #2f7a52; text-decoration: line-through; text-decoration-thickness: 3px; }
 .sp-done .sp-check { border-color: var(--sp-done); background: var(--sp-done); }
 .sp-done .sp-check::after {
-  content: ""; position: absolute; left: 13px; top: 5px; width: 12px; height: 22px;
+  content: ""; position: absolute; left: 11px; top: 4px; width: 10px; height: 19px;
   border: solid #fff; border-width: 0 5px 5px 0; transform: rotate(45deg);
 }
 .sp-optional .sp-check { border-style: dashed; }
@@ -121,11 +124,11 @@
 .sp-ask { flex: none; padding: 10px 18px; border-radius: 999px; background: #f0b429; color: #3d2900; font-size: 22px; font-weight: 800; }
 .sp-small .sp-ask { font-size: 18px; padding: 8px 14px; }
 .sp-small .sp-task { min-height: 72px; }
-.sp-small .sp-label { font-size: 24px; }
+.sp-small .sp-label { font-size: 22px; }
 
 .sp-bonus-btn {
-  margin-top: auto; align-self: flex-start;
-  min-height: 80px; padding: 0 36px; border: 0; border-radius: 999px;
+  position: absolute; right: 0; top: 0;
+  min-height: 76px; padding: 0 36px; border: 0; border-radius: 999px;
   background: linear-gradient(135deg, #ffc531, #ff8a3d); color: #3b1d00;
   font: inherit; font-size: 32px; font-weight: 800; box-shadow: 0 6px 0 #c2591a; cursor: pointer;
 }
@@ -156,16 +159,15 @@
 .sp-qr { width: min(560px, 100%); text-align: center; }
 .sp-qr svg { width: 360px; height: 360px; margin: 16px auto; display: block; }
 
-@media (max-width: 1100px) {
-  .sp-root { grid-template-columns: 1fr; }
-  .sp-stage { min-height: 360px; }
+@media (max-width: 900px) {
+  .sp-tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sp-root *, .sp-root *::after { animation: none !important; transition: none !important; }
 }
 
 /* the star jar, under the mascot's name */
-.sp-jar { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 20px 8px 14px;
+.sp-jar { position: absolute; left: 28px; top: 70px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 20px 8px 14px;
   border-radius: 999px; background: #fff; box-shadow: 0 4px 0 #1d173314; font-size: 32px; }
 .sp-jar-n { font-weight: 800; min-width: 1.2ch; text-align: center; }
 .sp-jar-pop { animation: sp-jar-pop .35s cubic-bezier(.3,1.8,.5,1); }
