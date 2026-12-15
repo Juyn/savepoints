@@ -1,89 +1,126 @@
-# Todo with a mascot
+# Savepoints · la todo avec une mascotte
 
-A todo for the living-room tablet: daily routines by time slot, one-off tasks entered by the
-adults, bonus household tasks, and a mascot whose mood follows what gets done.
+Une liste de tâches pour la tablette du salon, pensée pour un enfant : les routines de la journée
+par créneau (matin, retour d'école, soir…), les tâches ponctuelles ajoutées par les parents, des
+tâches bonus pour aider à la maison, et **Pistache**, une mascotte en 3D dont l'humeur suit ce qui
+est fait. Les parents ont une petite app sur leur téléphone pour tout régler et suivre la journée.
+
+| Sur la tablette | Un bonus à valider |
+|---|---|
+| ![Routine du soir faite en avance, Pistache contente](docs/tablette-routine.png) | ![« As-tu bien fait : Ranger sa chambre ? »](docs/tablette-bonus.png) |
+
+| App parents : catalogue de bonus | App parents : cagnotte |
+|---|---|
+| ![Vignettes des tâches bonus](docs/parents-bonus.png) | ![Cagnotte d'étoiles et historique](docs/parents-cagnotte.png) |
+
+## Ce que ça fait
+
+**Pour l'enfant, sur la tablette**
+- La routine du moment s'affiche toute seule à l'heure du créneau. Un appui coche une tâche, deux
+  appuis la décochent (« Annuler ? »). La routine suivante peut être faite en avance.
+- Pistache encourage pendant un créneau, saute de joie quand tout est fait, devient pensive ou
+  triste si des tâches ont été oubliées, puis revient au calme.
+- Bouton **Bonus** : un catalogue de petites missions à la maison (mettre la table, arroser les
+  plantes…). Chaque bonus demande « As-tu bien fait … ? » avant de compter, et rapporte 1 à 3
+  étoiles qui s'envolent dans la **cagnotte**, à échanger contre une récompense avec les parents.
+
+**Pour les parents, sur le téléphone** (app web installable, sans compte ni mot de passe)
+- La journée en direct : ce qui est fait, ce qui reste, l'humeur de la mascotte ; cocher ou
+  annuler une tâche à distance.
+- Ajouter une tâche ponctuelle (aujourd'hui, demain, une date, avec répétition hebdomadaire),
+  rendre un bonus obligatoire pour la journée.
+- Modifier les routines et le catalogue de bonus, et leur ordre.
+- Retirer des étoiles de la cagnotte ou la vider.
+- Notifications au choix : créneau raté, créneau réussi, bonus fait, rappel avant la fin d'un
+  créneau.
+- Nom et couleur de la mascotte.
+
+## Comment c'est fait
 
 ```
 apps/todo/
-  server/   Python 3 (stdlib + python3-cryptography): SQLite, mood engine, API, Web Push
-  kiosk/    the view mounted into maison-kiosk (vanilla JS, served by the server)
-  pwa/      the parents' app (installable PWA, push notifications, QR pairing)
-  deploy/   systemd unit, certificate (Let's Encrypt, DNS challenge on Cloudflare), install script
+  server/   Python 3, bibliothèque standard + python3-cryptography : SQLite, humeur, API, Web Push
+  kiosk/    la vue tablette (JavaScript sans build) et la mascotte (three.js)
+  pwa/      l'app des parents
+  deploy/   service systemd, certificat Let's Encrypt, installation, chien de garde Wi-Fi
 ```
 
-## How it works
+- **Tout reste à la maison.** Le serveur tourne sur la tablette, les données sont dans un fichier
+  SQLite sur la tablette. Rien ne passe par un service en ligne, sauf l'envoi des notifications
+  (le service push du navigateur) et le certificat.
+- **Deux portes.** `http://127.0.0.1:8081` pour la vue de la tablette elle-même ; HTTPS sur le
+  réseau local pour les téléphones, avec un vrai certificat : un nom de domaine public pointe vers
+  l'adresse locale de la tablette, et le certificat est obtenu par challenge DNS (Cloudflare).
+- **Appairage par QR code.** Un téléphone reçoit sa clé en scannant un QR code à usage unique
+  (10 minutes), affiché sur la tablette ou par un téléphone déjà appairé. Chaque téléphone peut
+  être retiré.
+- **Web Push** est écrit à la main dans `webpush.py` (RFC 8291 et 8292), car `pywebpush` n'existe
+  pas dans Debian 13 ; il est vérifié avec le vecteur de test de la RFC.
 
-- **Two listeners.** `http://127.0.0.1:8081` for the kiosk on the tablet itself (read the board,
-  check tasks, nothing else). `https://savepoints.thegeekfactory.tech` (LAN IP in public DNS,
-  real certificate) for the parents' phones; every API call needs a device key.
-- **Pairing.** No passwords: a phone gets its key by scanning a one-time QR code (10 minutes),
-  shown on the tablet (`python3 -m savepoints_todo pair`) or by an already paired phone.
-- **Mood rules.** During a slot the mascot encourages and brightens with each task; all done =
-  joy; a slot ended with a few forgotten tasks = pensive, most forgotten = sad; the mood drifts
-  back to neutral after 90 minutes; bonus tasks lift it (★ = 1 point, 2 points = one step).
-- **Ahead of time.** Between two slots the tablet shows the next routine, and its tasks can be
-  checked before it starts: they count at once, and the slot opens already (partly) done. A routine
-  started this way sets the mood like a running one (encourage, then joy and content once it is
-  all done), even right after a missed slot: what is being done matters more than what was not.
-- **Unchecking on the tablet** takes two touches: the first turns the done task into a question
-  ("Annuler ?") for 4 seconds, the second unchecks it. A touch right after a check is ignored.
-- **Bonus and star jar.** On the tablet every bonus asks "As-tu bien fait … ?" (Valider / Pas
-  encore) before it counts. A validated bonus brings its effort in stars (1 to 3), which fly into
-  the jar under the mascot. The jar keeps them from day to day; in the parents' app (Aujourd'hui ›
-  Cagnotte) an adult takes some out for a reward or empties it. An undone bonus takes its stars
-  back. Routine and one-off tasks bring no stars.
-- **Web Push** is implemented in `webpush.py` (RFC 8291 + RFC 8292) because `pywebpush` is not
-  packaged in Debian 13; the encryption is tested against the RFC's own test vector.
+### Les règles d'humeur
 
-## The mascot
+Pendant un créneau, la mascotte encourage et s'illumine à chaque tâche ; tout fait = joie. Un
+créneau fini avec quelques oublis = pensive, avec la plupart oubliés = triste ; cela s'estompe en
+90 minutes. Une routine commencée en avance compte tout de suite, même juste après un créneau
+raté : ce qui se fait compte plus que ce qui a été oublié. Les bonus remontent l'humeur.
 
-Pistache, the one the child chose. `kiosk/pistache.js` is her whole body and behaviour in one
-module drawn with the vendored three.js: `createMascot(container, { hue, vendor })` gives
-`setMood(mood, energy)`, `celebrate(big)`, `react('bonus' | 'undo' | 'slot-start')`, `poke()`,
-`setHue(degrees)`, `setIdle(on, zone)` and `dispose()`. The file comes as is from its own design
-track: to change her, replace the file (and retake `kiosk/assets/pistache.webp`, her still picture
-for screens without WebGL 2: a screenshot of the playground on a transparent background).
-`kiosk/todo-view.js` decides when she reacts; her name and colour are set in the parents' app.
+### La mascotte
 
-Playground: http://127.0.0.1:8180/mascot.html?api=http://127.0.0.1:8181 once `dev.sh` runs.
+`kiosk/pistache.js` contient tout son corps et son comportement, dessinés avec three.js (fourni
+dans `packages/web-vendor`). API : `createMascot(container, { hue, vendor })`, puis `setMood`,
+`celebrate`, `react`, `setHue`, `dispose`. Le fichier vient tel quel de son propre atelier de
+design : pour la changer, on remplace le fichier sans le modifier, et on refait son image fixe
+(`kiosk/assets/pistache.webp`, utilisée sans WebGL 2 ou avec `?mascot=still`).
 
-## Run it locally
+## L'essayer sur son ordinateur
 
 ```sh
-apps/todo/dev.sh                    # real clock
-apps/todo/dev.sh 2026-12-14T07:20   # fake clock: a Monday, during the morning slot
+apps/todo/dev.sh                    # heure réelle
+apps/todo/dev.sh 2026-12-14T07:20   # heure simulée : un lundi, pendant le créneau du matin
 ```
 
-- Tablet view (in a harness that mimics maison-kiosk): http://127.0.0.1:8180 (the script prints the full link)
-- Parents' app: http://localhost:8190. Browsers treat `localhost` as secure, so the service
-  worker, "Install app" and push notifications work there without a certificate.
-- The script prints a pairing link; `python3 -m savepoints_todo pair` (in `server/`) makes a new one.
-- Data in `/tmp/savepoints-dev`: delete the folder to start over.
+- Vue tablette : http://127.0.0.1:8180 (le script affiche le lien complet)
+- App parents : http://localhost:8190 (le script affiche un lien d'appairage)
+- Terrain de jeu de la mascotte : http://127.0.0.1:8180/mascot.html?api=http://127.0.0.1:8181
+- Données dans `/tmp/savepoints-dev` : supprimer le dossier pour repartir de zéro.
+- Tests : `cd apps/todo/server && python3 -m unittest discover -s tests -t .`
 
-Tests: `cd apps/todo/server && python3 -m unittest discover -s tests -t .`
+Il faut Python 3 et le paquet `python3-cryptography`. Rien d'autre à installer.
 
-## Deploy on the tablet
+## L'installer sur une tablette
 
-1. From a checkout on a computer of the house: `sh apps/todo/deploy/push.sh` copies the committed
-   files to `/home/home/savepoints` (the tablet has no git) and keeps the previous copy.
-2. On the tablet: `sudo sh ~/savepoints/apps/todo/deploy/install.sh` (packages, service, and the
-   certificate when the token is there). Run it again after each `push.sh`. Without a certificate
-   the tablet view already works; the parents' app comes with the certificate.
-   The Cloudflare token (Zone › DNS › Edit) lives only on the tablet, in
-   `/etc/savepoints/cloudflare.ini`. `deploy/handoff.py` brings it there sealed: `key` on the
-   tablet, `seal` where the token is, `open` on the tablet, then `install.sh` again.
-3. Add the view to maison-kiosk: [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
-4. Pair the phones: `python3 -m savepoints_todo pair`.
+Aujourd'hui, l'installation vise une tablette sous Debian qui affiche déjà un tableau de bord en
+mode kiosque ; la vue s'y ajoute comme une page de plus. Pour une autre tablette (Android ou
+Linux sans ce kiosque), voir **[TODO.md](TODO.md)** : c'est le prochain chantier.
 
-## When a phone cannot reach the tablet
+Plusieurs valeurs sont propres à notre maison et sont à adapter : le nom de domaine
+(`deploy/todo.env.example`, `deploy/install.sh`), l'utilisateur et l'hôte SSH de la tablette
+(`deploy/push.sh`, `deploy/savepoints-todo.service`).
 
-- `ERR_ADDRESS_UNREACHABLE` on the phone while the tablet screen works: the screen is served by
-  the tablet itself, so it says nothing about its Wi-Fi. Seen twice on the Surface Go: its Wi-Fi
-  chip (ath10k) hung while still listed as connected by the router; `deploy/wifi-watchdog.sh` now
-  reloads the driver. Check from another computer: `ping 192.168.51.20`.
-- Same error in Brave only, while `https://192.168.51.20/healthz` and Chrome work: Brave blocks
-  the name pointing to a local address. Use Chrome for the parents' app.
-- Pairing button that does nothing: the page may come from the service worker's offline copy
-  while the tablet is unreachable. Retry in a private tab; the button now shows the error.
+1. Depuis un ordinateur de la maison, `sh apps/todo/deploy/push.sh utilisateur@tablette` copie
+   les fichiers du dépôt sur la tablette (pas besoin de git dessus) et garde la copie précédente.
+2. Sur la tablette, `sudo sh ~/savepoints/apps/todo/deploy/install.sh` installe les paquets, le
+   service, le chien de garde Wi-Fi et, si le jeton Cloudflare est présent, le certificat. À
+   relancer après chaque mise à jour. Sans certificat, la vue tablette marche déjà ; l'app des
+   parents arrive avec le certificat. Le jeton Cloudflare (Zone › DNS › Edit) ne vit que sur la
+   tablette, dans `/etc/savepoints/cloudflare.ini` ; `deploy/handoff.py` permet de l'y amener
+   chiffré.
+3. Ajouter la vue au kiosque : [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
+4. Appairer les téléphones : `python3 -m savepoints_todo pair` (dans `server/`) affiche un QR code
+   sur la tablette.
 
-Open work: [TODO.md](TODO.md) (running Savepoints on another Android or Linux tablet).
+## Quand un téléphone n'arrive pas à joindre la tablette
+
+- `ERR_ADDRESS_UNREACHABLE` alors que l'écran de la tablette marche : l'écran est servi par la
+  tablette elle-même, il ne dit rien de son Wi-Fi. Vu sur une Surface Go : sa puce Wi-Fi (pilote
+  ath10k) se fige tout en restant « connectée » pour le routeur. `deploy/wifi-watchdog.sh` relance
+  le pilote. Vérifier depuis un autre appareil avec un `ping` de l'adresse de la tablette.
+- La même erreur dans Brave seulement, alors que Chrome passe : Brave bloque un nom public qui
+  pointe vers une adresse locale. Utiliser Chrome pour l'app des parents.
+- Le bouton d'appairage ne fait rien : la page vient peut-être de la copie hors ligne du
+  téléphone pendant que la tablette est injoignable. Réessayer en navigation privée.
+
+## La suite
+
+Voir **[TODO.md](TODO.md)** : faire tourner Savepoints sur n'importe quelle tablette, Android ou
+Linux.
