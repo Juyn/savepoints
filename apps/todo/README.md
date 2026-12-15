@@ -41,6 +41,7 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
 apps/todo/
   server/   Python 3, bibliothèque standard + python3-cryptography : SQLite, humeur, API, Web Push
   kiosk/    la vue tablette (JavaScript sans build) et la mascotte (three.js)
+  mascot/   le kit de design de Pistache : planche, aperçu, animations, démos
   pwa/      l'app des parents
   deploy/   service systemd, certificat Let's Encrypt, installation, chien de garde Wi-Fi
 ```
@@ -70,7 +71,8 @@ raté : ce qui se fait compte plus que ce qui a été oublié. Les bonus remonte
 dans `packages/web-vendor`). API : `createMascot(container, { hue, vendor })`, puis `setMood`,
 `celebrate`, `react`, `setHue`, `dispose`. Le fichier vient tel quel de son propre atelier de
 design : pour la changer, on remplace le fichier sans le modifier, et on refait son image fixe
-(`kiosk/assets/pistache.webp`, utilisée sans WebGL 2 ou avec `?mascot=still`).
+(`kiosk/assets/pistache.webp`, utilisée sans WebGL 2 ou avec `?mascot=still`). Son kit de
+design est dans [`mascot/`](mascot).
 
 ## L'essayer sur son ordinateur
 
