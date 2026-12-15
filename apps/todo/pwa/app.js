@@ -187,13 +187,13 @@ async function plan() {
   const [ss, routines, bonus] = await Promise.all([slots(), api('/api/tasks?kind=routine'), api('/api/tasks?kind=bonus')]);
   $app.innerHTML = `
     ${ss.map((s) => `<section class="card"><h2>${esc(s.label)}</h2>
-      <ul class="tasks">${routines.filter((t) => t.slot === s.key).map((t) => `<li class="task"><span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}</span>
+      <ul class="tasks" data-order>${routines.filter((t) => t.slot === s.key).map((t) => `<li class="task" data-id="${t.id}">${moveButtons()}<span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}</span>
         <button type="button" class="link danger" data-delete="${t.id}">Retirer</button></li>`).join('')}</ul>
       <form class="row inline" data-routine="${esc(s.key)}"><input name="title" required placeholder="Ajouter une tâche" maxlength="120"><button type="submit">+</button></form>
     </section>`).join('')}
     <section class="card"><h2>Tâches bonus</h2>
       <p class="muted">« Obligatoire » l'ajoute aux tâches d'aujourd'hui, sur le créneau choisi.</p>
-      <ul class="tasks">${bonus.map((t) => `<li class="task"><span class="ico">${esc(t.icon)}</span>
+      <ul class="tasks" data-order>${bonus.map((t) => `<li class="task" data-id="${t.id}">${moveButtons()}<span class="ico">${esc(t.icon)}</span>
         <span class="title">${esc(t.title)}<small>${'★'.repeat(t.effort)}</small></span>
         <select data-require-slot="${t.id}" aria-label="Créneau"><option value="">Journée</option>${ss.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('')}</select>
         <button type="button" class="link" data-require="${t.id}">Obligatoire</button>
@@ -213,6 +213,22 @@ async function plan() {
     plan();
   });
 }
+
+// Order of a list: ▲ / ▼ move an item by one place; the new order is saved at once.
+const moveButtons = () => `<span class="move"><button type="button" data-move="-1" aria-label="Monter">▲</button><button type="button" data-move="1" aria-label="Descendre">▼</button></span>`;
+
+$app.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-move]');
+  if (!btn) return;
+  e.stopImmediatePropagation();
+  const li = btn.closest('li[data-id]');
+  const list = li.parentElement;
+  const other = btn.dataset.move === '-1' ? li.previousElementSibling : li.nextElementSibling;
+  if (!other) return;
+  if (btn.dataset.move === '-1') list.insertBefore(li, other); else list.insertBefore(other, li);
+  btn.focus();
+  await api('/api/tasks/order', 'PUT', { ids: [...list.querySelectorAll(':scope > li[data-id]')].map((x) => Number(x.dataset.id)) });
+}, true);
 
 // ------------------------------------------------------------------ settings: notifications, devices, mascot
 

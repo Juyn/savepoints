@@ -252,7 +252,7 @@ def board(db: Database, now: datetime | None = None) -> dict:
     catalog = [
         {"id": r["id"], "title": r["title"], "icon": r["icon"], "effort": r["effort"],
          "steps": json.loads(r["steps"]) if r["steps"] else None}
-        for r in db.query("SELECT * FROM tasks WHERE kind = 'bonus' AND active = 1 ORDER BY effort, position")
+        for r in db.query("SELECT * FROM tasks WHERE kind = 'bonus' AND active = 1 ORDER BY position, id")
     ]
     return {
         "now": now.isoformat(timespec="seconds"),

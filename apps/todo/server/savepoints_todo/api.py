@@ -93,6 +93,7 @@ PUBLIC_ROUTES = [
     route("POST", r"/api/tasks/(\d+)/uncheck", "uncheck"),
     route("GET", r"/api/tasks", "tasks"),
     route("POST", r"/api/tasks", "create_task"),
+    route("PUT", r"/api/tasks/order", "reorder_tasks"),
     route("PATCH", r"/api/tasks/(\d+)", "update_task"),
     route("DELETE", r"/api/tasks/(\d+)", "delete_task"),
     route("POST", r"/api/bonus/(\d+)/require", "require_bonus"),
@@ -262,6 +263,10 @@ def make_handler(app: App, local: bool):
 
         def r_update_task(self, task_id, query):
             self.json(store.update_task(app.db, int(task_id), self.body()))
+
+        def r_reorder_tasks(self, query):
+            store.reorder_tasks(app.db, self.body().get("ids"))
+            self.json({"ok": True})
 
         def r_delete_task(self, task_id, query):
             store.delete_task(app.db, int(task_id))

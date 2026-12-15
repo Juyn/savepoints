@@ -173,6 +173,9 @@ def create_task(db: Database, data: dict, by_device: int | None = None) -> dict:
         raise Invalid("a routine needs a slot")
     v.setdefault("mandatory", 0 if kind == "bonus" else 1)
     v.setdefault("icon", "⭐")
+    if "position" not in v:   # a new task goes to the end of its list
+        v["position"] = db.one("SELECT COALESCE(MAX(position), -1) + 1 AS n FROM tasks "
+                               "WHERE active = 1 AND kind = ? AND slot_key IS ?", (kind, v.get("slot_key")))["n"]
     cols = ["kind", "created_by", *v.keys()]
     tid = db.execute(f"INSERT INTO tasks ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                      (kind, by_device, *v.values()))
@@ -188,6 +191,19 @@ def update_task(db: Database, task_id: int, data: dict) -> dict:
     if not r:
         raise Invalid("unknown task")
     return task_dict(r)
+
+
+def reorder_tasks(db: Database, ids: list) -> None:
+    """The parents put a list (a slot's routine, the bonus catalog) in the order given."""
+    if not isinstance(ids, list) or not ids or any(not isinstance(i, int) or isinstance(i, bool) for i in ids) \
+            or len(set(ids)) != len(ids):
+        raise Invalid("ids must be a list of distinct task ids")
+    found = db.query(f"SELECT id FROM tasks WHERE active = 1 AND id IN ({','.join('?' * len(ids))})", tuple(ids))
+    if len(found) != len(ids):
+        raise Invalid("unknown task")
+    with db.transaction():
+        for i, tid in enumerate(ids):
+            db.execute("UPDATE tasks SET position = ? WHERE id = ?", (i, tid))
 
 
 def delete_task(db: Database, task_id: int) -> None:

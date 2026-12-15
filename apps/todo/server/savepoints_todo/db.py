@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -121,6 +121,13 @@ class Database:
                 # colour somebody chose is kept.
                 self.conn.execute(
                     "UPDATE mascot SET name = 'Pistache', hue = 174 WHERE name = 'Pompon' AND hue = 270")
+            if version < 4:
+                # The bonus catalog follows its own order (set by the parents) instead of effort:
+                # number it as it was shown until now.
+                rows = self.conn.execute(
+                    "SELECT id FROM tasks WHERE kind = 'bonus' ORDER BY effort, position, id").fetchall()
+                for i, r in enumerate(rows):
+                    self.conn.execute("UPDATE tasks SET position = ? WHERE id = ?", (i, r["id"]))
             self.conn.execute(
                 "INSERT INTO meta (key, value) VALUES ('schema_version', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",

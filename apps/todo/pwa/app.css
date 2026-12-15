@@ -84,3 +84,7 @@ main > * { min-width: 0; }
 #jar .gain { color: #1f8a50; font-weight: 700; white-space: nowrap; }
 #jar .loss { color: #b3261e; font-weight: 700; white-space: nowrap; }
 #spend input[name="amount"] { width: 6.5em; flex: none; }
+
+.move { display: inline-flex; flex-direction: column; gap: 2px; flex: none; }
+.move button { padding: 0 8px; min-height: 22px; line-height: 1; font-size: .75rem; border-radius: 6px; }
+ul[data-order] > li:first-child .move [data-move="-1"], ul[data-order] > li:last-child .move [data-move="1"] { visibility: hidden; }
