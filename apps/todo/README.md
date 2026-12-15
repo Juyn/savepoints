@@ -74,3 +74,5 @@ Tests: `cd apps/todo/server && python3 -m unittest discover -s tests -t .`
    tablet, `seal` where the token is, `open` on the tablet, then `install.sh` again.
 3. Add the view to maison-kiosk: [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
 4. Pair the phones: `python3 -m savepoints_todo pair`.
+
+Open work: [TODO.md](TODO.md) (running Savepoints on another Android or Linux tablet).
