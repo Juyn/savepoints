@@ -215,8 +215,7 @@ async function plan() {
         <span class="move row-move"><button type="button" data-move="-1" aria-label="Avant">◀</button><button type="button" data-move="1" aria-label="Après">▶</button></span>
       </li>`).join('')}</ul>
       <dialog id="bonus-sheet" class="sheet"></dialog>
-      <form class="row inline" id="bonus-add"><input name="title" required placeholder="Nouvelle tâche bonus" maxlength="120">
-        <select name="effort" aria-label="Effort"><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option></select><button type="submit">+</button></form>
+      <button type="button" class="bonus-new" id="bonus-new">＋ Nouvelle tâche bonus</button>
     </section>`;
   $app.querySelectorAll('form[data-routine]').forEach((f) => f.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -236,11 +235,34 @@ async function plan() {
     sheet.showModal();
   }));
   sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close-sheet]')) sheet.close(); });
-  document.getElementById('bonus-add').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    await api('/api/tasks', 'POST', { kind: 'bonus', title: f.title.value, icon: iconFor(f.title.value), effort: Number(f.effort.value) });
-    plan();
+  document.getElementById('bonus-new').addEventListener('click', () => {
+    sheet.innerHTML = `<form id="bonus-add" class="stack" method="dialog">
+      <h2>Nouvelle tâche bonus</h2>
+      <label>Quoi ?<div class="row"><input name="icon" class="icon-input" value="⭐" maxlength="4" aria-label="Icône">
+        <input name="title" required maxlength="120" placeholder="Ex. : Nourrir le chat" autocomplete="off"></div></label>
+      <fieldset><legend>Étoiles gagnées (selon l'effort)</legend>
+        <div class="seg">${[1, 2, 3].map((n) => `<label><input type="radio" name="effort" value="${n}" ${n === 1 ? 'checked' : ''}>${'⭐'.repeat(n)}</label>`).join('')}</div>
+      </fieldset>
+      <label>Étapes (facultatif, une par ligne)<textarea name="steps" rows="3" placeholder="Ex. : Remplir la gamelle&#10;Changer l'eau"></textarea></label>
+      <button class="primary" type="submit">Ajouter au catalogue</button>
+      <button type="button" data-close-sheet>Annuler</button>
+    </form>`;
+    const f = document.getElementById('bonus-add');
+    let iconTouched = false;
+    f.icon.addEventListener('input', () => { iconTouched = true; });
+    f.title.addEventListener('input', () => { if (!iconTouched) f.icon.value = iconFor(f.title.value); });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await api('/api/tasks', 'POST', {
+        kind: 'bonus', title: f.title.value, icon: f.icon.value || iconFor(f.title.value), effort: Number(f.effort.value),
+        steps: f.steps.value.split('\n').map((s) => s.trim()).filter(Boolean),
+      });
+      sheet.close();
+      toast('Tâche bonus ajoutée ✔');
+      plan();
+    });
+    sheet.showModal();
+    f.title.focus();
   });
 }
 

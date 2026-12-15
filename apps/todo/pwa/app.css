@@ -108,3 +108,8 @@ dialog.sheet label, dialog.sheet .primary { display: block; margin-top: 12px; }
 
 .error { color: var(--danger); font-weight: 600; margin: 10px 0 0; }
 .error:empty { display: none; }
+
+.bonus-new { width: 100%; min-height: 56px; border-style: dashed; font-weight: 700; color: var(--accent); background: #fff; }
+dialog.sheet textarea { width: 100%; min-height: 80px; padding: 8px 12px; border: 1.5px solid #d8d2ee; border-radius: 12px; font: inherit; }
+dialog.sheet [data-close-sheet] { width: 100%; }
+dialog.sheet .seg label { display: grid; margin: 0; }
