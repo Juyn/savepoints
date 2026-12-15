@@ -33,7 +33,19 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       <section class="sp-day"></section>
       <button class="sp-bonus-btn" type="button"><span>✨</span> Bonus</button>
     </div>
-    <div class="sp-stage" data-mood="neutral">
+    <div class="sp-stage" data-mood="neutral" data-moment="jour">
+      <div class="sp-scene" aria-hidden="true">
+        <div class="sp-sky"></div>
+        <div class="sp-stars">${'<i></i>'.repeat(14)}</div>
+        <div class="sp-sun"></div>
+        <div class="sp-moon"></div>
+        <div class="sp-cloud sp-c1"></div><div class="sp-cloud sp-c2"></div><div class="sp-cloud sp-c3"></div>
+        <div class="sp-hill sp-h1"></div><div class="sp-hill sp-h2"></div>
+        <div class="sp-ground"></div>
+        <span class="sp-deco sp-tree">🌳</span><span class="sp-deco sp-tree2">🌲</span>
+        <span class="sp-deco sp-f1">🌼</span><span class="sp-deco sp-f2">🌷</span><span class="sp-deco sp-f3">🍄</span>
+        <div class="sp-glow">${'<i></i>'.repeat(6)}</div>
+      </div>
       <div class="sp-bubble" aria-live="polite"></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
       <div class="sp-name"></div>
@@ -129,6 +141,31 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   }
   setInterval(() => { if (mascot && strolling) mascot.setIdle(true, stage); }, STROLL_MS);
 
+  // What she says about an event, for a few seconds: one of the lines her voice wrote for it, if any.
+  const CHEER_MS = 5000;
+  let cheerUntil = 0;
+  let cheerTimer = null;
+  function cheer(kind) {
+    const lines = (state && state.cheers && state.cheers[kind.replace('-', '_')]) || [];
+    if (!lines.length) return;
+    $('.sp-bubble').textContent = lines[Math.floor(Math.random() * lines.length)];
+    cheerUntil = Date.now() + CHEER_MS;
+    clearTimeout(cheerTimer);
+    cheerTimer = setTimeout(() => { cheerUntil = 0; if (state) $('.sp-bubble').textContent = state.mood.line || state.mood.reason; }, CHEER_MS);
+  }
+
+  // Her surroundings follow the time of day (the server's clock): dawn, day, afternoon, dusk, night.
+  // The sun crosses the sky from 6:00 to 20:00. Slow drifting clouds are the only motion.
+  function setScene(iso) {
+    const d = new Date(iso);
+    const h = d.getHours() + d.getMinutes() / 60;
+    const moment = h < 6 || h >= 20 ? 'nuit' : h < 8.5 ? 'aube' : h < 16.5 ? 'jour' : h < 18.5 ? 'goûter' : 'crépuscule';
+    stage.dataset.moment = moment;
+    const p = Math.min(1, Math.max(0, (h - 6) / 14));
+    stage.style.setProperty('--sun-x', `${8 + 84 * p}%`);
+    stage.style.setProperty('--sun-y', `${60 - 40 * Math.sin(Math.PI * p)}%`);
+  }
+
   // What the mascot does about an event. The mood is always set first (render), then the reaction.
   function react(kind) {
     if (!mascot) { cue = { kind, at: Date.now() }; return; }
@@ -158,6 +195,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     disarm();
     render(await call(`/api/tasks/${id}/uncheck`, 'POST'));
     react('undo');
+    cheer('undo');
   }
 
   // Unchecking takes two touches: the first one turns the done task into a question ("Annuler ?"),
@@ -193,12 +231,13 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       syncStroll();
       if (mascotHue !== b.mascot.hue) { mascotHue = b.mascot.hue; mascot.setHue(mascotHue); }
     } else syncMascot();
-    $('.sp-bubble').textContent = mood.reason;
+    if (Date.now() > cheerUntil) $('.sp-bubble').textContent = mood.line || mood.reason;
+    setScene(b.now);
 
     const active = b.slots.find((s) => s.status === 'active');
     if (active && active.key !== activeSlot) {
       onSlotStart(active.key);
-      if (!first) react('slot-start');                         // a routine begins while the tablet is on
+      if (!first) { react('slot-start'); cheer('slot-start'); }                         // a routine begins while the tablet is on
     }
     first = false;
     activeSlot = active ? active.key : null;
@@ -397,6 +436,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   }
 
   function celebrate(kind) {
+    cheer(kind);
     if (mascot) react(kind); else bump();
     const colors = ['#ffc531', '#ff6b8a', '#5ec8ff', '#7ee081', '#b39dff'];
     $('.sp-confetti').innerHTML = Array.from({ length: 28 }, (_, i) => {

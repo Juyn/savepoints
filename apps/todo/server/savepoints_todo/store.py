@@ -323,3 +323,40 @@ def set_mascot(db: Database, data: dict) -> dict:
         db.execute("UPDATE mascot SET hue = ? WHERE id = 1", (int(hue) % 360,))
     r = db.one("SELECT name, hue FROM mascot WHERE id = 1")
     return {"name": r["name"], "hue": r["hue"]}
+
+
+def get_setting(db: Database, key: str, default=None):
+    r = db.one("SELECT value FROM settings WHERE key = ?", (key,))
+    return json.loads(r["value"]) if r else default
+
+
+def set_setting(db: Database, key: str, value) -> None:
+    if value is None:
+        db.execute("DELETE FROM settings WHERE key = ?", (key,))
+    else:
+        db.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                   "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
+
+
+def get_child(db: Database) -> dict:
+    return {"name": get_setting(db, "child_name", ""), "nicknames": get_setting(db, "child_nicknames", [])}
+
+
+def set_child(db: Database, data: dict) -> dict:
+    """The child's first name and nicknames, used only by the mascot's voice. Kept on the tablet."""
+    name = " ".join(str(data.get("name", "")).split())[:30]
+    raw = data.get("nicknames", [])
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    if not isinstance(raw, list):
+        raise Invalid("nicknames must be a list")
+    nicknames = []
+    for n in raw:
+        n = " ".join(str(n).split())[:30]
+        if n and n not in nicknames:
+            nicknames.append(n)
+    if len(nicknames) > 12:
+        raise Invalid("12 nicknames at most")
+    set_setting(db, "child_name", name)
+    set_setting(db, "child_nicknames", nicknames)
+    return get_child(db)

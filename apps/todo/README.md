@@ -74,6 +74,22 @@ design : pour la changer, on remplace le fichier sans le modifier, et on refait 
 (`kiosk/assets/pistache.webp`, utilisée sans WebGL 2 ou avec `?mascot=still`). Son kit de
 design est dans [`mascot/`](mascot).
 
+Elle vit dans un petit décor qui suit l'heure : aube, journée, goûter, crépuscule et nuit (soleil qui
+traverse le ciel, nuages lents, étoiles et lucioles le soir). Tout est en CSS dans `kiosk/todo-view.css`.
+
+### Sa voix
+
+Ses petites phrases peuvent être écrites par Claude (Sonnet, `server/savepoints_todo/voice.py`) :
+une fois par moment de la journée, le serveur demande quelques répliques courtes, positives et un peu
+drôles pour chaque situation (routine en cours, tout fait, oublis, promenade…) et chaque événement
+(tâche cochée, bonus, début de routine…), avec le prénom et les surnoms de l'enfant saisis dans l'app
+des parents. Elles sont gardées dans la base ; la tablette n'attend jamais le réseau.
+
+C'est optionnel : sans le paquet `anthropic`, sans clé `ANTHROPIC_API_KEY` dans
+`/etc/savepoints/todo.env`, sans crédit ou en cas d'erreur, elle garde ses phrases habituelles.
+Le prénom et les surnoms restent sur la tablette ; ils sont envoyés à l'API d'Anthropic quand les
+phrases sont écrites.
+
 ## L'essayer sur son ordinateur
 
 ```sh
@@ -106,7 +122,8 @@ Plusieurs valeurs sont propres à notre maison et sont à adapter : le nom de do
    relancer après chaque mise à jour. Sans certificat, la vue tablette marche déjà ; l'app des
    parents arrive avec le certificat. Le jeton Cloudflare (Zone › DNS › Edit) ne vit que sur la
    tablette, dans `/etc/savepoints/cloudflare.ini` ; `deploy/handoff.py` permet de l'y amener
-   chiffré.
+   chiffré. Pour la voix de la mascotte, ajouter `ANTHROPIC_API_KEY=…` dans
+   `/etc/savepoints/todo.env` (le fichier n'est lisible que par root), puis relancer `install.sh`.
 3. Ajouter la vue au kiosque : [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
 4. Appairer les téléphones : `python3 -m savepoints_todo pair` (dans `server/`) affiche un QR code
    sur la tablette.

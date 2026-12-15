@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS star_spends (
   note TEXT,
   by_device INTEGER
 );
+
+-- Small family settings (the child's first name and nicknames, the voice's line pool), JSON values.
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS mascot (
   id INTEGER PRIMARY KEY CHECK (id = 1),

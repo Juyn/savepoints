@@ -24,6 +24,7 @@ from .api import App, serve
 from .db import Database
 from .notifier import Notifier
 from .seed import seed
+from .voice import Voice
 from .webpush import Vapid
 
 APP_ROOT = Path(__file__).resolve().parents[2]          # apps/todo
@@ -49,6 +50,7 @@ def cmd_serve(args) -> int:
     db = open_db()
     vapid = Vapid.load_or_create(data_dir() / "vapid.pem", env("SAVEPOINTS_VAPID_SUBJECT", "mailto:admin@localhost"))
     notifier = Notifier(db, vapid)
+    voice = Voice(db, lambda now: {"routines": [s.label for s in board_mod.slots_for(db, now.date())]})
     host = env("SAVEPOINTS_HOST", "localhost")
     public_port = int(env("SAVEPOINTS_PUBLIC_PORT", "443"))
     dev_port = env("SAVEPOINTS_DEV_HTTP_PORT")
@@ -62,7 +64,7 @@ def cmd_serve(args) -> int:
         db, public_url=public_url,
         static_pwa=APP_ROOT / "pwa", static_kiosk=APP_ROOT / "kiosk", static_vendor=REPO_ROOT / "packages/web-vendor",
         kiosk_origins=[o.strip() for o in env("SAVEPOINTS_KIOSK_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080").split(",")],
-        vapid=vapid, notifier=notifier,
+        vapid=vapid, notifier=notifier, voice=voice,
     )
     serve(app, "127.0.0.1", int(env("SAVEPOINTS_LOCAL_PORT", "8081")), local=True)
     cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
@@ -77,6 +79,8 @@ def cmd_serve(args) -> int:
         # also the first start on the tablet, before the certificate exists: the tablet view works
         logging.warning("no TLS certificate: the parents' app is disabled (SAVEPOINTS_TLS_CERT / SAVEPOINTS_TLS_KEY)")
     notifier.start()
+    voice.start()
+    logging.info("voice: %s", voice.status)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())

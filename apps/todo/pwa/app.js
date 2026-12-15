@@ -285,7 +285,9 @@ $app.addEventListener('click', async (e) => {
 // ------------------------------------------------------------------ settings: notifications, devices, mascot
 
 async function settings() {
-  const [me, devices, b] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board')]);
+  const [me, devices, b, child, voice] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board'),
+    api('/api/child'), api('/api/voice')]);
+  let nicknames = [...child.nicknames];
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   $app.innerHTML = `
     <section class="card"><h2>Notifications</h2>
@@ -303,6 +305,19 @@ async function settings() {
         <button type="button" class="link danger" data-revoke="${d.id}">Retirer</button></li>`).join('')}</ul>
       <button type="button" id="pair-new">Ajouter un téléphone</button>
       <div id="qr"></div>
+    </section>
+    <section class="card"><h2>L'enfant</h2>
+      <form id="child" class="stack">
+        <label>Prénom<input name="name" value="${esc(child.name)}" maxlength="30" autocomplete="off"></label>
+        <div><span class="label">Surnoms</span>
+          <div class="chips" id="nicknames"></div>
+          <div class="row"><input name="nick" maxlength="30" placeholder="Ajouter un surnom" autocomplete="off">
+            <button type="button" id="nick-add">Ajouter</button></div></div>
+        <p class="muted">${esc(b.mascot.name)} les utilise de temps en temps dans ses petites phrases. Ils restent sur la tablette
+          et sont envoyés à Claude (Anthropic) quand ses phrases sont écrites.</p>
+        <button type="submit">Enregistrer</button>
+      </form>
+      <p class="muted" id="voice-status">${voiceText(voice)}</p>
     </section>
     <section class="card"><h2>La mascotte</h2>
       <form id="mascot" class="stack">
@@ -338,6 +353,34 @@ async function settings() {
     document.getElementById('qr').innerHTML = `${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}
       <p class="muted center">À scanner avec le nouveau téléphone. Valable 10 minutes, une seule fois.</p>`;
   });
+  const cf = document.getElementById('child');
+  const drawNicks = () => {
+    document.getElementById('nicknames').innerHTML = nicknames.length
+      ? nicknames.map((n, i) => `<span class="chip">${esc(n)}<button type="button" aria-label="Retirer ${esc(n)}" data-nick="${i}">✕</button></span>`).join('')
+      : '<span class="muted">Aucun pour l\'instant</span>';
+  };
+  const addNick = () => {
+    const n = cf.nick.value.trim();
+    if (n && !nicknames.includes(n)) nicknames.push(n);
+    cf.nick.value = '';
+    drawNicks();
+  };
+  drawNicks();
+  document.getElementById('nick-add').addEventListener('click', addNick);
+  cf.nick.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addNick(); } });
+  document.getElementById('nicknames').addEventListener('click', (e) => {
+    const x = e.target.closest('[data-nick]');
+    if (x) { nicknames.splice(Number(x.dataset.nick), 1); drawNicks(); }
+  });
+  cf.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (cf.nick.value.trim()) addNick();
+    const saved = await api('/api/child', 'PUT', { name: cf.name.value, nicknames });
+    nicknames = [...saved.nicknames];
+    drawNicks();
+    toast('Enregistré ✔');
+  });
+
   const mf = document.getElementById('mascot');
   mf.hue.addEventListener('input', () => mf.querySelector('.swatch').style.setProperty('--h', mf.hue.value));
   mf.addEventListener('submit', async (e) => {
@@ -345,6 +388,16 @@ async function settings() {
     await api('/api/mascot', 'PUT', { name: mf.name.value, hue: Number(mf.hue.value) });
     toast('Mascotte mise à jour ✔');
   });
+}
+
+function voiceText(v) {
+  if (v.status === 'on') {
+    return v.generatedAt
+      ? `🗣️ Ses phrases sont écrites par Claude (dernière fois : ${new Date(v.generatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}).`
+      : '🗣️ Ses phrases sont en cours d\'écriture par Claude.';
+  }
+  if (v.status.startsWith('en pause')) return `🗣️ Phrases de Claude ${esc(v.status)}. En attendant, elle dit ses phrases habituelles.`;
+  return '🗣️ Phrases habituelles (Claude n\'est pas configuré sur la tablette).';
 }
 
 // ------------------------------------------------------------------ shared actions

@@ -8,7 +8,7 @@ User=home
 Group=home
 WorkingDirectory=/home/home/savepoints/apps/todo/server
 EnvironmentFile=/etc/savepoints/todo.env
-ExecStart=/usr/bin/python3 -m savepoints_todo serve
+ExecStart=/opt/savepoints/venv/bin/python3 -m savepoints_todo serve
 Restart=always
 RestartSec=3
 # port 443 without root

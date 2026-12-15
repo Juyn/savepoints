@@ -12,10 +12,17 @@ HOST=${SAVEPOINTS_HOST:-savepoints.thegeekfactory.tech}
 INI=/etc/savepoints/cloudflare.ini
 LIVE=/etc/letsencrypt/live/$HOST
 
-apt-get install -y --no-install-recommends python3-cryptography certbot python3-certbot-dns-cloudflare fonts-noto-color-emoji
+apt-get install -y --no-install-recommends python3-cryptography python3-venv certbot python3-certbot-dns-cloudflare fonts-noto-color-emoji
+
+# Pistache's voice uses the Anthropic SDK, which Debian 13 does not package: a venv that also sees the
+# Debian packages above. Without network the install goes on; the voice then stays off (plain sentences).
+VENV=/opt/savepoints/venv
+[ -x "$VENV/bin/python3" ] || python3 -m venv --system-site-packages "$VENV"
+"$VENV/bin/pip" install --quiet --no-cache-dir --upgrade anthropic || echo "anthropic not installed: Pistache keeps her plain sentences."
 
 install -d -m 755 /etc/savepoints
-[ -f /etc/savepoints/todo.env ] || install -m 644 "$HERE/todo.env.example" /etc/savepoints/todo.env
+[ -f /etc/savepoints/todo.env ] || install -m 600 "$HERE/todo.env.example" /etc/savepoints/todo.env
+chmod 600 /etc/savepoints/todo.env      # it can hold ANTHROPIC_API_KEY; systemd reads it as root
 install -d -o home -g home -m 750 /var/lib/savepoints-todo
 install -m 755 "$HERE/certbot-deploy-hook.sh" /etc/savepoints/certbot-deploy-hook.sh
 

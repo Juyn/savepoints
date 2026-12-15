@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from . import clock, store
+from . import clock, store, voice
 from .db import Database
 
 AFTERMATH = timedelta(minutes=90)     # how long the outcome of a slot is shown
@@ -176,6 +176,7 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
     upcoming = next((s for s in slots if s.status(now) == "upcoming"), None)
     ahead = [t for t in upcoming.required if t.done] if upcoming and not active else []
     mood, energy, reason, slot_key = "neutral", 0.5, "", None
+    say = {"key": "idle"}      # what the voice talks about (voice.SITUATIONS); `reason` is the plain fallback
 
     if active:
         slot_key = active.key
@@ -185,9 +186,11 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
         energy = done / len(req) if req else 1.0
         if left == 0:
             mood, reason = "joy", f"Bravo, tout est fait pour : {active.label} !"
+            say = {"key": "all_done", "routine": active.label}
         else:
             mood = "encourage"
             reason = f"Encore {left} tâche{'s' if left > 1 else ''} pour : {active.label}"
+            say = {"key": "encourage", "n": left, "routine": active.label}
     elif ahead:
         # The next routine is started before its time: what is being done now matters more than
         # what the slot before left behind.
@@ -198,9 +201,11 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
             finished = max(datetime.fromisoformat(t.done_at) for t in ahead)
             mood = "joy" if now - finished < JOY_AFTER_SLOT else "content"
             reason = f"Déjà prêt pour : {upcoming.label} !"
+            say = {"key": "ready_ahead", "routine": upcoming.label}
         else:
             mood = "encourage"
             reason = f"Encore {left} tâche{'s' if left > 1 else ''} pour : {upcoming.label}"
+            say = {"key": "ahead", "n": left, "routine": upcoming.label}
     elif ended and now - ended[-1].end < AFTERMATH:
         last = ended[-1]
         slot_key = last.key
@@ -210,12 +215,15 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
             mood = "joy" if now - last.end < JOY_AFTER_SLOT else "content"
             energy = 1.0
             reason = f"{last.label} : mission réussie !"
+            say = {"key": "success", "routine": last.label}
         elif missed / len(req) <= 0.5:
             mood, energy = "pensive", 0.35
             reason = f"Hmm… {missed} oubli{'s' if missed > 1 else ''} pour : {last.label}"
+            say = {"key": "pensive", "n": missed, "routine": last.label}
         else:
             mood, energy = "sad", 0.1
             reason = f"Oh… {last.label} est passé sans nous."
+            say = {"key": "sad", "routine": last.label}
     else:
         reason = "Coucou !"
 
@@ -230,12 +238,13 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
         lifted = LADDER[min(len(LADDER) - 1, LADDER.index(mood) + steps)]
         if lifted != mood:
             mood = lifted
-            reason = "Merci pour le coup de main !" if mood in ("content", "joy") else reason
+            if mood in ("content", "joy"):
+                reason, say = "Merci pour le coup de main !", {"key": "thanks_bonus"}
     if mood == "encourage" and points:
         energy = min(1.0, energy + 0.1 * points)
 
     celebrate = last_check is not None and timedelta(0) <= now - last_check < CELEBRATE
-    return {"mood": mood, "energy": round(energy, 2), "reason": reason,
+    return {"mood": mood, "energy": round(energy, 2), "reason": reason, "say": say,
             "slot": slot_key, "celebrate": celebrate, "bonusPoints": points}
 
 
@@ -249,6 +258,8 @@ def board(db: Database, now: datetime | None = None) -> dict:
     )
     last_check = datetime.fromisoformat(last["at"]) if last and last["at"] else None
     mascot = db.one("SELECT name, hue FROM mascot WHERE id = 1")
+    mood = compute_mood(now, slots, day_tasks, bonuses, last_check)
+    mood["line"] = voice.line_for(db, mood["say"], now) or mood["reason"]
     catalog = [
         {"id": r["id"], "title": r["title"], "icon": r["icon"], "effort": r["effort"],
          "steps": json.loads(r["steps"]) if r["steps"] else None}
@@ -261,7 +272,9 @@ def board(db: Database, now: datetime | None = None) -> dict:
         "dayTasks": [t.as_dict() for t in day_tasks],
         "bonusDone": bonuses,
         "bonusCatalog": catalog,
-        "mood": compute_mood(now, slots, day_tasks, bonuses, last_check),
+        "mood": mood,
+        "moment": voice.moment_of(now),
+        "cheers": voice.cheers(db),
         "mascot": {"name": mascot["name"], "hue": mascot["hue"]},
         "stars": store.stars(db)["balance"],
     }

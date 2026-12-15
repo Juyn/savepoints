@@ -31,20 +31,19 @@
   display: flex; align-items: flex-end; justify-content: center;
   min-height: 0;
   border-radius: 36px;
-  background: linear-gradient(#0000 78%, #ffffff8c 78%), radial-gradient(circle at 50% 60%, #ffffffcc, transparent 70%), #e9e4ff;
-  transition: background-color .8s ease;
+  background: #cfe9ff;
   overflow: hidden;
+  isolation: isolate;
 }
-.sp-stage[data-mood="joy"], .sp-stage[data-mood="content"] { background-color: #fff1c9; }
-.sp-stage[data-mood="encourage"] { background-color: color-mix(in srgb, #fff1c9 calc(var(--energy) * 100%), #e9e4ff); }
-.sp-stage[data-mood="pensive"] { background-color: #e3e6fb; }
-.sp-stage[data-mood="sad"] { background-color: #d9e5f1; }
+.sp-mascot, .sp-confetti { position: relative; z-index: 1; }
+.sp-name, .sp-jar, .sp-bubble { z-index: 2; }
 
 /* Pistache: her live canvas when it runs (.sp-3d), her picture otherwise. Same square either way. */
 .sp-mascot { height: 82%; max-width: 100%; aspect-ratio: 1 / 1; }
 .sp-still { display: block; width: 100%; height: 100%; object-fit: contain; }
 .sp-3d .sp-still { display: none; }
-.sp-name { position: absolute; left: 28px; top: 18px; font-size: 34px; font-weight: 800; }
+.sp-name { position: absolute; left: 24px; top: 18px; font-size: 32px; font-weight: 800;
+  padding: 2px 18px; border-radius: 999px; background: #ffffffd9; }
 .sp-bubble {
   position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 1; max-width: 56%;
   background: #fff; border-radius: 24px; padding: 12px 20px;
@@ -167,7 +166,7 @@
 }
 
 /* the star jar, under the mascot's name */
-.sp-jar { position: absolute; left: 28px; top: 70px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 20px 8px 14px;
+.sp-jar { position: absolute; left: 24px; top: 74px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 20px 8px 14px;
   border-radius: 999px; background: #fff; box-shadow: 0 4px 0 #1d173314; font-size: 32px; }
 .sp-jar-n { font-weight: 800; min-width: 1.2ch; text-align: center; }
 .sp-jar-pop { animation: sp-jar-pop .35s cubic-bezier(.3,1.8,.5,1); }
@@ -187,3 +186,78 @@
 .sp-no { background: #ece7fb; color: #4a4170; }
 .sp-yes { background: var(--sp-done); color: #fff; box-shadow: 0 6px 0 #1f8a50; }
 .sp-yes:active { transform: translateY(4px); box-shadow: 0 2px 0 #1f8a50; }
+
+/* ------------------------------------------------------------ her surroundings, by time of day */
+.sp-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.sp-scene > * { position: absolute; }
+.sp-sky { inset: 0; transition: background 2s ease; }
+[data-moment="aube"] .sp-sky { background: linear-gradient(#8fb8ff, #ffd4b8 60%, #ffe9c9); }
+[data-moment="jour"] .sp-sky { background: linear-gradient(#6ec3ff, #bfe6ff 65%, #e8f7ff); }
+[data-moment="goûter"] .sp-sky { background: linear-gradient(#7fb6f0, #ffe2a8 70%, #fff1cf); }
+[data-moment="crépuscule"] .sp-sky { background: linear-gradient(#4a4f9c, #c77dab 55%, #ffb38a); }
+[data-moment="nuit"] .sp-sky { background: linear-gradient(#141a3d, #2b2f6b 70%, #3c3f80); }
+
+.sp-sun { width: 120px; height: 120px; margin: -60px 0 0 -60px; left: var(--sun-x, 50%); top: var(--sun-y, 30%); border-radius: 50%;
+  background: radial-gradient(circle, #fff6c2 0 40%, #ffd24a 62%, #ffd24a00 72%); }
+[data-moment="crépuscule"] .sp-sun { background: radial-gradient(circle, #ffe0a8 0 40%, #ff8a4a 62%, #ff8a4a00 72%); }
+[data-moment="nuit"] .sp-sun { display: none; }
+.sp-moon { display: none; right: 14%; top: 14%; width: 70px; height: 70px; border-radius: 50%; box-shadow: 16px -8px 0 0 #fff4c9; }
+[data-moment="nuit"] .sp-moon { display: block; }
+
+.sp-stars { inset: 0 0 40% 0; opacity: 0; transition: opacity 2s; }
+[data-moment="nuit"] .sp-stars { opacity: 1; }
+[data-moment="crépuscule"] .sp-stars { opacity: .35; }
+.sp-stars i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #fff; animation: sp-twinkle 7s ease-in-out infinite; }
+.sp-stars i:nth-child(1) { left: 6%; top: 18%; } .sp-stars i:nth-child(2) { left: 14%; top: 52%; animation-delay: -1s; }
+.sp-stars i:nth-child(3) { left: 22%; top: 30%; animation-delay: -2s; } .sp-stars i:nth-child(4) { left: 31%; top: 12%; animation-delay: -3s; }
+.sp-stars i:nth-child(5) { left: 38%; top: 60%; animation-delay: -4s; } .sp-stars i:nth-child(6) { left: 47%; top: 24%; animation-delay: -5s; }
+.sp-stars i:nth-child(7) { left: 55%; top: 8%; animation-delay: -6s; } .sp-stars i:nth-child(8) { left: 61%; top: 44%; animation-delay: -1.5s; }
+.sp-stars i:nth-child(9) { left: 68%; top: 22%; animation-delay: -2.5s; } .sp-stars i:nth-child(10) { left: 76%; top: 58%; animation-delay: -3.5s; }
+.sp-stars i:nth-child(11) { left: 82%; top: 34%; animation-delay: -4.5s; } .sp-stars i:nth-child(12) { left: 90%; top: 14%; animation-delay: -5.5s; }
+.sp-stars i:nth-child(13) { left: 95%; top: 48%; animation-delay: -6.5s; } .sp-stars i:nth-child(14) { left: 3%; top: 70%; animation-delay: -.5s; }
+@keyframes sp-twinkle { 50% { opacity: .35; } }
+
+/* clouds: puffs made of one rounded block and two bumps, drifting very slowly */
+.sp-cloud { width: 180px; height: 52px; border-radius: 999px; background: #ffffffe6; left: -240px; animation: sp-drift 220s linear infinite; }
+.sp-cloud::before, .sp-cloud::after { content: ""; position: absolute; border-radius: 50%; background: inherit; }
+.sp-cloud::before { width: 80px; height: 80px; left: 28px; top: -40px; }
+.sp-cloud::after { width: 60px; height: 60px; left: 92px; top: -26px; }
+.sp-c1 { top: 16%; }
+.sp-c2 { top: 30%; transform: scale(.7); animation-duration: 300s; animation-delay: -120s; }
+.sp-c3 { top: 9%; transform: scale(.85); animation-duration: 260s; animation-delay: -200s; }
+[data-moment="crépuscule"] .sp-cloud { background: #ffd1c4cc; }
+[data-moment="nuit"] .sp-cloud { background: #8a8fc433; }
+@keyframes sp-drift { to { left: calc(100% + 60px); } }
+
+/* hills and the floor she walks on */
+.sp-hill { border-radius: 50%; }
+.sp-h1 { left: -10%; right: 35%; bottom: 8%; height: 46%; background: #9fdc8f; }
+.sp-h2 { left: 40%; right: -15%; bottom: 6%; height: 38%; background: #86cf7c; }
+.sp-ground { left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(#7cc96c, #68b85c); }
+[data-moment="aube"] .sp-h1 { background: #a9d79a; } [data-moment="aube"] .sp-h2 { background: #94cc88; }
+[data-moment="crépuscule"] .sp-h1 { background: #7c9d7a; } [data-moment="crépuscule"] .sp-h2 { background: #6c8f6c; }
+[data-moment="crépuscule"] .sp-ground { background: linear-gradient(#5f8f58, #557f4f); }
+[data-moment="nuit"] .sp-h1 { background: #2e4a4a; } [data-moment="nuit"] .sp-h2 { background: #263f40; }
+[data-moment="nuit"] .sp-ground { background: linear-gradient(#2c4a3c, #223b31); }
+
+.sp-deco { line-height: 1; }
+.sp-tree { left: 6%; bottom: 20%; font-size: 120px; }
+.sp-tree2 { right: 8%; bottom: 22%; font-size: 90px; }
+.sp-f1 { left: 24%; bottom: 7%; font-size: 34px; } .sp-f2 { right: 27%; bottom: 10%; font-size: 30px; }
+.sp-f3 { right: 18%; bottom: 4%; font-size: 30px; }
+[data-moment="nuit"] .sp-deco { filter: brightness(.45) saturate(.6); }
+[data-moment="crépuscule"] .sp-deco { filter: brightness(.8); }
+
+/* fireflies, at night only, drifting slowly */
+.sp-glow { inset: 30% 0 4% 0; display: none; }
+[data-moment="nuit"] .sp-glow, [data-moment="crépuscule"] .sp-glow { display: block; }
+.sp-glow i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #fff7a1; box-shadow: 0 0 12px 4px #fff36a88;
+  animation: sp-firefly 14s ease-in-out infinite; }
+.sp-glow i:nth-child(1) { left: 12%; top: 40%; } .sp-glow i:nth-child(2) { left: 30%; top: 70%; animation-delay: -3s; }
+.sp-glow i:nth-child(3) { left: 52%; top: 30%; animation-delay: -6s; } .sp-glow i:nth-child(4) { left: 70%; top: 60%; animation-delay: -9s; }
+.sp-glow i:nth-child(5) { left: 86%; top: 35%; animation-delay: -11s; } .sp-glow i:nth-child(6) { left: 42%; top: 82%; animation-delay: -7s; }
+@keyframes sp-firefly { 0%, 100% { transform: translate(0, 0); opacity: .2; } 50% { transform: translate(30px, -24px); opacity: 1; } }
+
+/* a missed routine dims her world a little, never much */
+.sp-stage[data-mood="sad"] .sp-scene { filter: saturate(.7) brightness(.95); }
+.sp-stage[data-mood="pensive"] .sp-scene { filter: saturate(.85); }

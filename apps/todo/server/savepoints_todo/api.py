@@ -33,8 +33,10 @@ class App:
     """Shared state of both listeners."""
 
     def __init__(self, db: Database, *, public_url: str, static_pwa: Path, static_kiosk: Path,
-                 static_vendor: Path, kiosk_origins: list[str], vapid: Vapid | None, notifier: Notifier | None):
+                 static_vendor: Path, kiosk_origins: list[str], vapid: Vapid | None, notifier: Notifier | None,
+                 voice=None):
         self.db = db
+        self.voice = voice
         self.public_url = public_url.rstrip("/")
         self.static = {"pwa": static_pwa, "kiosk": static_kiosk, "vendor": static_vendor}
         self.kiosk_origins = kiosk_origins
@@ -107,6 +109,9 @@ PUBLIC_ROUTES = [
     route("DELETE", r"/api/devices/(\d+)", "revoke_device"),
     route("POST", r"/api/pairing", "create_pairing"),
     route("PUT", r"/api/mascot", "set_mascot"),
+    route("GET", r"/api/child", "child"),
+    route("PUT", r"/api/child", "set_child"),
+    route("GET", r"/api/voice", "voice"),
     route("GET", r"/api/stars", "stars"),
     route("POST", r"/api/stars/spend", "spend_stars"),
 ]
@@ -325,7 +330,23 @@ def make_handler(app: App, local: bool):
             self.json(app.new_pairing())
 
         def r_set_mascot(self, query):
-            self.json(store.set_mascot(app.db, self.body()))
+            before = app.db.one("SELECT name FROM mascot WHERE id = 1")["name"]
+            out = store.set_mascot(app.db, self.body())
+            if app.voice and out["name"] != before:
+                app.voice.profile_changed()
+            self.json(out)
+
+        def r_child(self, query):
+            self.json(store.get_child(app.db))
+
+        def r_set_child(self, query):
+            out = store.set_child(app.db, self.body())
+            if app.voice:
+                app.voice.profile_changed()
+            self.json(out)
+
+        def r_voice(self, query):
+            self.json(app.voice.info() if app.voice else {"status": "off", "generatedAt": None})
 
     return Handler
 
