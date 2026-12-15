@@ -50,3 +50,10 @@ systemctl restart savepoints-todo.service
 sleep 2
 systemctl --no-pager --lines=5 status savepoints-todo.service
 python3 -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8081/healthz', timeout=5).read().decode(), 'local OK')"
+
+# The kiosk loads the todo view once, when its page opens: reload it so the screen shows this version.
+# Here the kiosk is cage + Chromium started from tty1's autologin; skip with KIOSK_RELOAD=0.
+if [ "${KIOSK_RELOAD:-1}" = 1 ] && pgrep -x cage >/dev/null && systemctl is-active --quiet getty@tty1; then
+  echo "Reloading the kiosk (a few seconds of black screen)."
+  systemctl restart getty@tty1
+fi
