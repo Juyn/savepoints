@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from . import clock
+from . import clock, store
 from .db import Database
 
 AFTERMATH = timedelta(minutes=90)     # how long the outcome of a slot is shown
@@ -263,4 +263,5 @@ def board(db: Database, now: datetime | None = None) -> dict:
         "bonusCatalog": catalog,
         "mood": compute_mood(now, slots, day_tasks, bonuses, last_check),
         "mascot": {"name": mascot["name"], "hue": mascot["hue"]},
+        "stars": store.stars(db)["balance"],
     }

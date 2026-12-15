@@ -31,6 +31,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       <div class="sp-bubble" aria-live="polite"></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
       <div class="sp-name"></div>
+      <div class="sp-jar" aria-label="Cagnotte d'étoiles"><span class="sp-jar-star" aria-hidden="true">⭐</span><b class="sp-jar-n">0</b></div>
       <div class="sp-confetti" aria-hidden="true"></div>
     </div>
     <div class="sp-main">
@@ -46,7 +47,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const stage = $('.sp-stage');
   let state = null;
   let activeSlot = null;
-  let sheet = null; // { kind: 'bonus' } | { kind: 'steps', task, done:Set }
+  let sheet = null; // { kind: 'bonus' } | { kind: 'confirm', task } | { kind: 'steps', task, done:Set }
+  let flying = 0;   // stars on their way to the jar: the counter catches up as each one lands
 
   // ------------------------------------------------------------ data
 
@@ -167,6 +169,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     stage.dataset.mood = mood.mood;
     stage.style.setProperty('--energy', mood.energy);
     $('.sp-name').textContent = b.mascot.name;
+    $('.sp-jar-n').textContent = Math.max(0, (b.stars || 0) - flying);
     if (mascot) {
       mascot.setMood(mood.mood, mood.energy);
       if (mascotHue !== b.mascot.hue) { mascotHue = b.mascot.hue; mascot.setHue(mascotHue); }
@@ -235,6 +238,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     const el = $('.sp-sheet');
     el.hidden = false;
     if (s.kind === 'bonus') renderBonus();
+    else if (s.kind === 'confirm') renderConfirm();
     else renderSteps();
   }
 
@@ -250,7 +254,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       <div class="sp-sheet-box">
         <header class="sp-head"><h2 class="sp-title">✨ Tâches bonus</h2>
           <button type="button" class="sp-close" aria-label="Fermer">✕</button></header>
-        <p class="sp-hint">Choisis une mission pour faire plaisir à ${esc(state.mascot.name)} !</p>
+        <p class="sp-hint">Choisis une mission, fais-la, puis reviens la valider pour gagner ses étoiles.
+          Ta cagnotte : <b>${state.stars || 0} ⭐</b></p>
         <div class="sp-bonus-grid">${state.bonusCatalog.map((t) => `
           <button type="button" class="sp-bonus" data-bonus="${t.id}">
             <span class="sp-icon">${esc(t.icon)}</span>
@@ -260,6 +265,49 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
           </button>`).join('')}
         </div>
       </div>`;
+  }
+
+  // Every bonus asks the same question before it counts: the child always knows what a touch does.
+  function renderConfirm() {
+    const t = sheet.task;
+    $('.sp-sheet').innerHTML = `
+      <div class="sp-sheet-box sp-confirm">
+        <div class="sp-confirm-icon">${esc(t.icon)}</div>
+        <h2 class="sp-title">As-tu bien fait :<br>${esc(t.title)} ?</h2>
+        ${t.steps ? `<ul class="sp-confirm-steps">${t.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+        <p class="sp-confirm-gain">${'⭐'.repeat(t.effort)} à gagner</p>
+        <div class="sp-confirm-actions">
+          <button type="button" class="sp-no">Pas encore</button>
+          <button type="button" class="sp-yes">Oui, c'est fait !</button>
+        </div>
+      </div>`;
+  }
+
+  // The stars of a bonus fly one by one from the screen centre into the jar.
+  function flyStars(n) {
+    const jar = $('.sp-jar');
+    const to = jar.getBoundingClientRect();
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (let i = 0; i < n; i++) {
+      flying++;
+      const star = document.createElement('span');
+      star.className = 'sp-flying-star';
+      star.textContent = '⭐';
+      root.append(star);
+      const x0 = innerWidth / 2, y0 = innerHeight / 2;
+      const x1 = to.left + 24, y1 = to.top + to.height / 2;
+      const anim = star.animate([
+        { transform: `translate(${x0}px, ${y0}px) scale(.4)`, opacity: 0 },
+        { transform: `translate(${x0 + (i - (n - 1) / 2) * 90}px, ${y0 - 140}px) scale(1.6)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(${x1}px, ${y1}px) scale(.7)`, opacity: 1 },
+      ], { duration: reduce ? 1 : 1100, delay: reduce ? 0 : 250 + i * 260, easing: 'cubic-bezier(.5,0,.4,1)', fill: 'both' });
+      anim.onfinish = () => {
+        star.remove();
+        flying--;
+        $('.sp-jar-n').textContent = Math.max(0, (state.stars || 0) - flying);
+        jar.classList.remove('sp-jar-pop'); void jar.offsetWidth; jar.classList.add('sp-jar-pop');
+      };
+    }
   }
 
   function renderSteps() {
@@ -290,11 +338,13 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     if (e.target.closest('.sp-bonus-btn')) return openSheet({ kind: 'bonus' });
 
     const bonus = e.target.closest('[data-bonus]');
-    if (bonus) {
-      const t = findTask(Number(bonus.dataset.bonus));
-      if (t.steps) return openSheet({ kind: 'steps', task: t, done: new Set() });
+    if (bonus) return openSheet({ kind: 'confirm', task: findTask(Number(bonus.dataset.bonus)) });
+    if (e.target.closest('.sp-no')) return openSheet({ kind: 'bonus' });
+    if (e.target.closest('.sp-yes')) {
+      const t = sheet.task;
       closeSheet();
-      return check(t.id);
+      flying += t.effort;                 // keep the counter still until the stars land
+      return check(t.id).then(() => { flying -= t.effort; flyStars(t.effort); }, () => { flying -= t.effort; });
     }
     const step = e.target.closest('[data-step]');
     if (step) {

@@ -27,6 +27,11 @@ apps/todo/
   all done), even right after a missed slot: what is being done matters more than what was not.
 - **Unchecking on the tablet** takes two touches: the first turns the done task into a question
   ("Annuler ?") for 4 seconds, the second unchecks it. A touch right after a check is ignored.
+- **Bonus and star jar.** On the tablet every bonus asks "As-tu bien fait … ?" (Valider / Pas
+  encore) before it counts. A validated bonus brings its effort in stars (1 to 3), which fly into
+  the jar under the mascot. The jar keeps them from day to day; in the parents' app (Aujourd'hui ›
+  Cagnotte) an adult takes some out for a reward or empties it. An undone bonus takes its stars
+  back. Routine and one-off tasks bring no stars.
 - **Web Push** is implemented in `webpush.py` (RFC 8291 + RFC 8292) because `pywebpush` is not
   packaged in Debian 13; the encryption is tested against the RFC's own test vector.
 

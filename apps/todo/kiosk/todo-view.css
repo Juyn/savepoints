@@ -163,3 +163,25 @@
 @media (prefers-reduced-motion: reduce) {
   .sp-root *, .sp-root *::after { animation: none !important; transition: none !important; }
 }
+
+/* the star jar, under the mascot's name */
+.sp-jar { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 20px 8px 14px;
+  border-radius: 999px; background: #fff; box-shadow: 0 4px 0 #1d173314; font-size: 32px; }
+.sp-jar-n { font-weight: 800; min-width: 1.2ch; text-align: center; }
+.sp-jar-pop { animation: sp-jar-pop .35s cubic-bezier(.3,1.8,.5,1); }
+@keyframes sp-jar-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.sp-flying-star { position: fixed; left: 0; top: 0; font-size: 56px; line-height: 1; margin: -28px 0 0 -28px;
+  pointer-events: none; z-index: 60; will-change: transform; }
+
+/* "As-tu bien fait … ?" */
+.sp-confirm { width: min(720px, 100%); text-align: center; }
+.sp-confirm-icon { font-size: 110px; line-height: 1.1; }
+.sp-confirm .sp-title { font-size: 40px; margin: 8px 0 12px; }
+.sp-confirm-steps { text-align: left; font-size: 24px; color: var(--sp-soft); margin: 0 auto 12px; max-width: 520px; }
+.sp-confirm-gain { font-size: 28px; margin: 6px 0 22px; }
+.sp-confirm-actions { display: flex; gap: 18px; }
+.sp-confirm-actions button { flex: 1; min-height: 96px; border: 0; border-radius: 28px; font: inherit; font-size: 30px;
+  font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.sp-no { background: #ece7fb; color: #4a4170; }
+.sp-yes { background: var(--sp-done); color: #fff; box-shadow: 0 6px 0 #1f8a50; }
+.sp-yes:active { transform: translateY(4px); box-shadow: 0 2px 0 #1f8a50; }

@@ -87,7 +87,7 @@ function pairScreen() {
 // ------------------------------------------------------------------ today
 
 async function today() {
-  const b = await api('/api/board');
+  const [b, jar] = await Promise.all([api('/api/board'), api('/api/stars')]);
   const taskLi = (t) => `<li class="task ${t.done ? 'done' : ''}">
       <span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}${t.mandatory ? '' : ' <small>(facultatif)</small>'}</span>
       ${t.done ? `<button type="button" class="link" data-uncheck="${t.id}">Annuler</button>` : `<button type="button" class="link" data-check="${t.id}">Fait</button>`}
@@ -102,9 +102,36 @@ async function today() {
       <ul class="tasks">${s.tasks.map(taskLi).join('') || '<li class="muted">Rien de prévu</li>'}</ul></section>`).join('')}
     ${b.dayTasks.length ? `<section class="card"><h2>Dans la journée</h2><ul class="tasks">${b.dayTasks.map(taskLi).join('')}</ul></section>` : ''}
     <section class="card"><h2>Bonus du jour</h2>
-      ${b.bonusDone.length ? `<ul class="tasks">${b.bonusDone.map((x) => `<li class="task done"><span class="ico">${esc(x.icon)}</span><span class="title">${esc(x.title)}</span><span class="muted">${x.doneAt.slice(11, 16)}</span></li>`).join('')}</ul>` : '<p class="muted">Pas encore de bonus aujourd\'hui.</p>'}
-    </section>`;
+      ${b.bonusDone.length ? `<ul class="tasks">${b.bonusDone.map((x) => `<li class="task done"><span class="ico">${esc(x.icon)}</span><span class="title">${esc(x.title)}<small>${'⭐'.repeat(x.effort)} · ${x.doneAt.slice(11, 16)}</small></span><button type="button" class="link" data-uncheck="${x.taskId}">Annuler</button></li>`).join('')}</ul>` : '<p class="muted">Pas encore de bonus aujourd\'hui.</p>'}
+    </section>
+    ${jarCard(jar)}`;
 }
+
+// ------------------------------------------------------------------ star jar
+
+function jarCard(jar) {
+  return `<section class="card" id="jar">
+    <header class="row"><h2>Cagnotte</h2><span class="jar-total">${jar.balance} ⭐</span></header>
+    <form class="row inline" id="spend">
+      <input name="amount" type="number" inputmode="numeric" min="1" max="${jar.balance}" required placeholder="Étoiles" aria-label="Nombre d'étoiles" ${jar.balance ? '' : 'disabled'}>
+      <input name="note" maxlength="80" placeholder="Récompense (facultatif)" aria-label="Récompense" ${jar.balance ? '' : 'disabled'}>
+      <button type="submit" ${jar.balance ? '' : 'disabled'}>Retirer</button>
+    </form>
+    <button type="button" class="link danger" id="jar-empty" ${jar.balance ? '' : 'disabled'}>Vider la cagnotte</button>
+    ${jar.history?.length ? `<ul class="tasks">${jar.history.map((m) => `<li class="task"><span class="ico">${esc(m.icon)}</span>
+      <span class="title">${esc(m.title)}<small>${new Date(m.at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${m.by ? ' · ' + esc(m.by) : ''}</small></span>
+      <span class="${m.stars > 0 ? 'gain' : 'loss'}">${m.stars > 0 ? '+' : '−'}${Math.abs(m.stars)} ⭐</span></li>`).join('')}</ul>` : ''}
+  </section>`;
+}
+
+$app.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'spend') return;
+  e.preventDefault();
+  const f = e.target;
+  await api('/api/stars/spend', 'POST', { amount: Number(f.amount.value), note: f.note.value });
+  toast(`${f.amount.value} ⭐ retirées`);
+  show('today');
+});
 
 // ------------------------------------------------------------------ add a one-off task
 
@@ -255,6 +282,12 @@ async function settings() {
 // ------------------------------------------------------------------ shared actions
 
 $app.addEventListener('click', async (e) => {
+  if (e.target.closest('#jar-empty')) {
+    if (!confirm('Vider toute la cagnotte ?')) return;
+    await api('/api/stars/spend', 'POST', { all: true, note: 'Cagnotte vidée' });
+    toast('Cagnotte vidée');
+    return show('today');
+  }
   const el = e.target.closest('[data-check],[data-uncheck],[data-delete],[data-require],[data-revoke]');
   if (!el) return;
   const d = el.dataset;

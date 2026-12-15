@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -74,6 +74,17 @@ CREATE TABLE IF NOT EXISTS pairing_tokens (
 CREATE TABLE IF NOT EXISTS events (
   key TEXT PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- The star jar: a bonus task brings its effort in stars (1 to 3); the parents take stars out
+-- when the child trades them for a reward. Earned stars are not stored: they are the active
+-- bonus completions, so an undone bonus takes its stars back by itself.
+CREATE TABLE IF NOT EXISTS star_spends (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  note TEXT,
+  by_device INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS mascot (

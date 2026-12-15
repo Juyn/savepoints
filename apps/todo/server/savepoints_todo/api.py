@@ -106,6 +106,8 @@ PUBLIC_ROUTES = [
     route("DELETE", r"/api/devices/(\d+)", "revoke_device"),
     route("POST", r"/api/pairing", "create_pairing"),
     route("PUT", r"/api/mascot", "set_mascot"),
+    route("GET", r"/api/stars", "stars"),
+    route("POST", r"/api/stars/spend", "spend_stars"),
 ]
 OPEN_PUBLIC = {"pair", "vapid", "health"}
 
@@ -269,6 +271,16 @@ def make_handler(app: App, local: bool):
             data = self.body()
             self.json(store.require_bonus(app.db, int(bonus_id), data.get("date"), data.get("slot"),
                                           self.device["id"]), 201)
+
+        def r_stars(self, query):
+            self.json(store.stars(app.db, history=20))
+
+        def r_spend_stars(self, query):
+            data = self.body()
+            amount = None if data.get("all") else data.get("amount")
+            if amount is None and not data.get("all"):
+                raise store.Invalid("amount or all is required")
+            self.json(store.spend_stars(app.db, amount, str(data.get("note", "")), self.device["id"]))
 
         def r_slots(self, query):
             self.json(store.list_slots(app.db))

@@ -64,6 +64,48 @@ def uncheck(db: Database, task_id: int, by_device: int | None = None, now: datet
                    (now.isoformat(), by_device, row["id"]))
 
 
+# ------------------------------------------------------------------ star jar
+
+def stars(db: Database, history: int = 0) -> dict:
+    """The jar: stars earned with bonus tasks, minus the ones traded for rewards."""
+    earned = db.one("SELECT COALESCE(SUM(t.effort), 0) AS n FROM completions c JOIN tasks t ON t.id = c.task_id "
+                    "WHERE t.kind = 'bonus' AND c.undone_at IS NULL")["n"]
+    spent = db.one("SELECT COALESCE(SUM(amount), 0) AS n FROM star_spends")["n"]
+    out = {"balance": max(0, earned - spent), "earned": earned, "spent": spent}
+    if history:
+        moves = [
+            {"at": r["done_at"], "stars": r["effort"], "title": r["title"], "icon": r["icon"]}
+            for r in db.query("SELECT c.done_at, t.effort, t.title, t.icon FROM completions c JOIN tasks t ON t.id = c.task_id "
+                              "WHERE t.kind = 'bonus' AND c.undone_at IS NULL ORDER BY c.done_at DESC LIMIT ?", (history,))
+        ] + [
+            {"at": r["at"], "stars": -r["amount"], "title": r["note"] or "Récompense", "icon": "🎁",
+             "by": r["name"]}
+            for r in db.query("SELECT s.at, s.amount, s.note, d.name FROM star_spends s "
+                              "LEFT JOIN devices d ON d.id = s.by_device ORDER BY s.at DESC LIMIT ?", (history,))
+        ]
+        out["history"] = sorted(moves, key=lambda m: m["at"], reverse=True)[:history]
+    return out
+
+
+def spend_stars(db: Database, amount: int | None, note: str = "", by_device: int | None = None,
+                now: datetime | None = None) -> dict:
+    """Takes stars out of the jar; amount None empties it."""
+    now = now or _now()
+    with db.transaction():
+        balance = stars(db)["balance"]
+        if amount is None:
+            amount = balance
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 1:
+            raise Invalid("amount must be a whole number of stars, 1 or more")
+        if balance == 0:
+            raise Invalid("the jar is empty")
+        if amount > balance:
+            raise Invalid(f"only {balance} stars in the jar")
+        db.execute("INSERT INTO star_spends (at, amount, note, by_device) VALUES (?,?,?,?)",
+                   (now.isoformat(), amount, str(note or "").strip()[:80] or None, by_device))
+    return stars(db, history=20)
+
+
 # ------------------------------------------------------------------ tasks
 
 def _clean_task(data: dict, partial: bool = False) -> dict:
