@@ -111,10 +111,11 @@ ses phrases habituelles, et le serveur réessaie plus tard tout seul.
    ```
    `install.sh` crée `/opt/savepoints/venv` (Debian 13 n'a pas de paquet `python3-anthropic`), y
    installe le SDK officiel `anthropic`, rend `todo.env` lisible par root seul (`chmod 600`) et
-   relance le service, qui tourne avec le Python de ce venv.
+   relance le service, qui tourne avec le Python de ce venv. Il faut un accès à internet
+   pendant `install.sh` pour télécharger le SDK.
 3. **Le prénom et les surnoms** : app des parents › Réglages › carte « L'enfant ». La même carte
    dit si la voix marche (« Ses phrases sont écrites par Claude… ») ou pourquoi elle est en pause.
-4. **Vérifier** : `journalctl -u savepoints-todo | grep voice` doit montrer `voice: N lines for …`.
+4. **Vérifier** : `sudo journalctl -q -u savepoints-todo | grep -i voice` doit montrer `voice: N lines for …`.
 
 | Réglage | Valeur | Où |
 |---|---|---|
