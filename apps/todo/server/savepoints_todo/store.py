@@ -321,8 +321,24 @@ def set_mascot(db: Database, data: dict) -> dict:
         db.execute("UPDATE mascot SET name = ? WHERE id = 1", (name,))
     if hue is not None:
         db.execute("UPDATE mascot SET hue = ? WHERE id = 1", (int(hue) % 360,))
+    if "autoHue" in data:
+        set_setting(db, "mascot_auto_hue", bool(data["autoHue"]))
     r = db.one("SELECT name, hue FROM mascot WHERE id = 1")
-    return {"name": r["name"], "hue": r["hue"]}
+    return {"name": r["name"], "hue": r["hue"], "autoHue": auto_hue(db)}
+
+
+def auto_hue(db: Database) -> bool:
+    """Whether the mascot takes a new surprise colour every hour (on unless the parents turn it off)."""
+    return bool(get_setting(db, "mascot_auto_hue", True))
+
+
+def hourly_hue(at: datetime) -> int:
+    """A surprise colour for this hour, the same all hour long and on every screen. Hours step around
+    the colour wheel by the golden angle (137.5°) plus a random nudge of up to ±30°, so the colour
+    never repeats a pattern and always changes visibly (at least 77° from one hour to the next)."""
+    n = int(at.replace(minute=0, second=0, microsecond=0, tzinfo=None).timestamp() // 3600)
+    nudge = int(hashlib.sha256(str(n).encode()).hexdigest()[:8], 16) % 61 - 30
+    return round(n * 137.508 + nudge) % 360
 
 
 def get_setting(db: Database, key: str, default=None):

@@ -258,6 +258,7 @@ def board(db: Database, now: datetime | None = None) -> dict:
     )
     last_check = datetime.fromisoformat(last["at"]) if last and last["at"] else None
     mascot = db.one("SELECT name, hue FROM mascot WHERE id = 1")
+    auto = store.auto_hue(db)
     mood = compute_mood(now, slots, day_tasks, bonuses, last_check)
     mood["line"] = voice.line_for(db, mood["say"], now) or mood["reason"]
     catalog = [
@@ -275,6 +276,7 @@ def board(db: Database, now: datetime | None = None) -> dict:
         "mood": mood,
         "moment": voice.moment_of(now),
         "cheers": voice.cheers(db),
-        "mascot": {"name": mascot["name"], "hue": mascot["hue"]},
+        "mascot": {"name": mascot["name"], "baseHue": mascot["hue"], "autoHue": auto,
+                   "hue": store.hourly_hue(now) if auto else mascot["hue"]},
         "stars": store.stars(db)["balance"],
     }

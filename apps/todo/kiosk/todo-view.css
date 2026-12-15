@@ -306,3 +306,17 @@
 .sp-v-hibou { font-size: 60px; }
 @keyframes sp-flap { from { transform: scaleY(1) translateY(0); } to { transform: scaleY(.8) translateY(-4px); } }
 [data-moment="nuit"] .sp-visitor { filter: brightness(.75); }
+
+/* Her rainbow: when she is happy (--joy from 0 to 1, set by the view), a rainbow aura turns behind
+   her, wider and brighter the happier she is. Only transform and opacity move: cheap to draw. */
+.sp-aura { position: absolute; left: 50%; bottom: 4%; height: 86%; aspect-ratio: 1; z-index: 0; display: none;
+  transform: translateX(-50%); pointer-events: none; opacity: calc(var(--joy, 0) * .85); }
+.sp-rainbow .sp-aura { display: block; }
+.sp-aura::before { content: ""; position: absolute; inset: calc(22% - 14% * var(--joy, 0)); border-radius: 50%;
+  background: conic-gradient(#ff5e7e, #ffb547, #ffe45c, #6be07e, #4cc9ff, #8a7dff, #e07bff, #ff5e7e);
+  -webkit-mask: radial-gradient(closest-side, #000 35%, #0000 100%); mask: radial-gradient(closest-side, #000 35%, #0000 100%);
+  animation: sp-aura 6s linear infinite; }
+@keyframes sp-aura { to { transform: rotate(1turn); } }
+.sp-stage[data-mood="sleep"] .sp-aura { opacity: 0; }
+.sp-still { filter: hue-rotate(var(--hue-shift, 0deg)); }
+@media (prefers-reduced-motion: reduce) { .sp-aura { display: none; } }

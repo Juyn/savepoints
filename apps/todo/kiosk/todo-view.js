@@ -49,6 +49,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       </div>
       <div class="sp-bubble" aria-live="polite"></div>
       <div class="sp-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></div>
+      <div class="sp-aura" aria-hidden="true"></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
       <div class="sp-visitors" aria-hidden="true"></div>
       <div class="sp-name"></div>
@@ -128,6 +129,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       setTimeout(() => { if (mascot && state) { wakeUp(); render(state); } }, WAKE_DELAY_MS);
     } else mascot.setMood(...moodNow());
     syncStroll();
+    colourLoop();
     if (cue && Date.now() - cue.at < CUE_MS) react(cue.kind);
     cue = null;
   }
@@ -276,6 +278,55 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   }
   planVisit();
 
+  // Her colour. Her base colour is the parents' choice, or a surprise colour that changes every hour
+  // (the server picks it, so every screen agrees). When she is happy she turns rainbow: her colour
+  // sweeps through the whole wheel and a rainbow aura turns behind her. The happier, the wider, faster
+  // and brighter: a little shimmer when encouraged and nearly done, more when content, full rainbow
+  // in joy. A checked task, a bonus or a finished routine adds a burst that fades in a few seconds.
+  // Changes ease in and out over about two seconds, so nothing jumps.
+  let joyLevel = 0;         // eased, 0..1
+  let burst = 0;            // decays to 0
+  let sweep = 0;            // phase of the colour sweep, radians
+  let colourFrame = 0;
+  let colourAt = 0;
+  function joyTarget() {
+    if (!state) return 0;
+    const [m, e] = moodNow();
+    if (m === 'joy') return 0.6 + 0.4 * e;
+    if (m === 'content') return 0.25 + 0.25 * e;
+    if (m === 'encourage' && e >= 0.6) return 0.25 * (e - 0.6) / 0.4;
+    return 0;
+  }
+  function applyHue(h) {
+    h = ((Math.round(h) % 360) + 360) % 360;
+    if (mascot) mascot.setHue(h);
+    stage.style.setProperty('--hue-shift', `${h - 174}deg`);   // her picture is drawn at hue 174
+  }
+  function colourLoop() {
+    if (colourFrame) return;
+    colourAt = performance.now();
+    colourFrame = requestAnimationFrame(colourTick);
+  }
+  function colourTick(t) {
+    const dt = Math.min(0.1, (t - colourAt) / 1000);
+    colourAt = t;
+    burst = Math.max(0, burst - dt / 4);
+    const target = Math.min(1, joyTarget() + burst);
+    joyLevel += (target - joyLevel) * Math.min(1, dt * 1.5);
+    const base = state ? state.mascot.hue : 174;
+    if (calm.matches) { joyLevel = 0; }
+    sweep += dt * (0.4 + 1.6 * joyLevel);
+    applyHue(base + 180 * joyLevel * (1 - Math.cos(sweep)));
+    stage.style.setProperty('--joy', joyLevel.toFixed(3));
+    stage.classList.toggle('sp-rainbow', joyLevel > 0.005);
+    if (target < 0.005 && joyLevel < 0.005) {          // back at rest: stop drawing, keep the base colour
+      joyLevel = 0; sweep = 0; applyHue(base); stage.style.setProperty('--joy', '0'); stage.classList.remove('sp-rainbow');
+      colourFrame = 0;
+      return;
+    }
+    colourFrame = requestAnimationFrame(colourTick);
+  }
+
   // Her garden: one plant per routine of the day, left to right in time order. It grows with each
   // task of its routine and blooms when the routine is complete. A forgotten task never wilts it.
   const PLANT_X = { 1: [20], 2: [18, 80], 3: [16, 29, 80], 4: [15, 28, 72, 85], 5: [14, 26, 74, 86, 38] };
@@ -395,8 +446,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     if (mascot) {
       mascot.setMood(shownMood, shownEnergy);
       syncStroll();
-      if (mascotHue !== b.mascot.hue) { mascotHue = b.mascot.hue; mascot.setHue(mascotHue); }
     } else syncMascot();
+    colourLoop();
     if (Date.now() > cheerUntil) $('.sp-bubble').textContent = bubbleText();
     setScene(b.now);
     renderGarden(b.slots);
@@ -604,6 +655,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
 
   function celebrate(kind) {
     cheer(kind);
+    burst = Math.max(burst, kind === 'all-done' ? 1 : kind === 'bonus' ? 0.7 : 0.45);
+    colourLoop();
     if (mascot) react(kind); else bump();
     const colors = ['#ffc531', '#ff6b8a', '#5ec8ff', '#7ee081', '#b39dff'];
     $('.sp-confetti').innerHTML = Array.from({ length: 28 }, (_, i) => {

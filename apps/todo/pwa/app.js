@@ -322,8 +322,11 @@ async function settings() {
     <section class="card"><h2>La mascotte</h2>
       <form id="mascot" class="stack">
         <label>Nom<input name="name" value="${esc(b.mascot.name)}" maxlength="24"></label>
-        <label>Couleur<input type="range" name="hue" min="0" max="359" value="${b.mascot.hue}"></label>
-        <div class="swatch" style="--h:${b.mascot.hue}"></div>
+        <label class="switch"><input type="checkbox" name="autoHue" ${b.mascot.autoHue ? 'checked' : ''}>
+          Couleur surprise toutes les heures</label>
+        <label>Couleur choisie<input type="range" name="hue" min="0" max="359" value="${b.mascot.baseHue ?? b.mascot.hue}"></label>
+        <div class="swatch" style="--h:${b.mascot.baseHue ?? b.mascot.hue}"></div>
+        <p class="muted">Quand ${esc(b.mascot.name)} est contente, elle devient arc-en-ciel, d'autant plus qu'elle est joyeuse.</p>
         <button type="submit">Enregistrer</button>
       </form>
     </section>`;
@@ -385,7 +388,7 @@ async function settings() {
   mf.hue.addEventListener('input', () => mf.querySelector('.swatch').style.setProperty('--h', mf.hue.value));
   mf.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await api('/api/mascot', 'PUT', { name: mf.name.value, hue: Number(mf.hue.value) });
+    await api('/api/mascot', 'PUT', { name: mf.name.value, hue: Number(mf.hue.value), autoHue: mf.autoHue.checked });
     toast('Mascotte mise à jour ✔');
   });
 }
