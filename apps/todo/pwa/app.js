@@ -192,12 +192,14 @@ async function plan() {
       <form class="row inline" data-routine="${esc(s.key)}"><input name="title" required placeholder="Ajouter une tâche" maxlength="120"><button type="submit">+</button></form>
     </section>`).join('')}
     <section class="card"><h2>Tâches bonus</h2>
-      <p class="muted">« Obligatoire » l'ajoute aux tâches d'aujourd'hui, sur le créneau choisi.</p>
-      <ul class="tasks" data-order>${bonus.map((t) => `<li class="task" data-id="${t.id}">${moveButtons()}<span class="ico">${esc(t.icon)}</span>
-        <span class="title">${esc(t.title)}<small>${'★'.repeat(t.effort)}</small></span>
-        <select data-require-slot="${t.id}" aria-label="Créneau"><option value="">Journée</option>${ss.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('')}</select>
-        <button type="button" class="link" data-require="${t.id}">Obligatoire</button>
-        <button type="button" class="link danger" data-delete="${t.id}" aria-label="Retirer">✕</button></li>`).join('')}</ul>
+      <p class="muted">Touche une vignette pour la rendre obligatoire aujourd'hui ou la retirer. ◀ ▶ changent l'ordre, le même que sur la tablette.</p>
+      <ul class="bonus-grid" data-order>${bonus.map((t) => `<li data-id="${t.id}">
+        <button type="button" class="bonus-tile" data-bonus-open="${t.id}">
+          <span class="ico">${esc(t.icon)}</span><span class="name">${esc(t.title)}</span><span class="stars">${'⭐'.repeat(t.effort)}</span>
+        </button>
+        <span class="move row-move"><button type="button" data-move="-1" aria-label="Avant">◀</button><button type="button" data-move="1" aria-label="Après">▶</button></span>
+      </li>`).join('')}</ul>
+      <dialog id="bonus-sheet" class="sheet"></dialog>
       <form class="row inline" id="bonus-add"><input name="title" required placeholder="Nouvelle tâche bonus" maxlength="120">
         <select name="effort" aria-label="Effort"><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option></select><button type="submit">+</button></form>
     </section>`;
@@ -206,6 +208,19 @@ async function plan() {
     await api('/api/tasks', 'POST', { kind: 'routine', slot: f.dataset.routine, title: f.title.value, icon: iconFor(f.title.value) });
     plan();
   }));
+  const sheet = document.getElementById('bonus-sheet');
+  $app.querySelectorAll('[data-bonus-open]').forEach((b) => b.addEventListener('click', () => {
+    const t = bonus.find((x) => x.id === Number(b.dataset.bonusOpen));
+    sheet.innerHTML = `<div class="sheet-icon">${esc(t.icon)}</div>
+      <h2>${esc(t.title)}</h2><p class="center">${'⭐'.repeat(t.effort)}</p>
+      ${t.steps ? `<ul class="muted">${t.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+      <label>Obligatoire aujourd'hui, sur :<select data-require-slot="${t.id}"><option value="">Dans la journée</option>${ss.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('')}</select></label>
+      <button type="button" class="primary" data-require="${t.id}">Rendre obligatoire aujourd'hui</button>
+      <div class="row"><button type="button" class="link danger" data-delete="${t.id}">Retirer du catalogue</button>
+        <button type="button" data-close-sheet>Fermer</button></div>`;
+    sheet.showModal();
+  }));
+  sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close-sheet]')) sheet.close(); });
   document.getElementById('bonus-add').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;

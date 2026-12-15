@@ -88,3 +88,20 @@ main > * { min-width: 0; }
 .move { display: inline-flex; flex-direction: column; gap: 2px; flex: none; }
 .move button { padding: 0 8px; min-height: 22px; line-height: 1; font-size: .75rem; border-radius: 6px; }
 ul[data-order] > li:first-child .move [data-move="-1"], ul[data-order] > li:last-child .move [data-move="1"] { visibility: hidden; }
+
+/* bonus catalog as tiles, like on the tablet */
+.bonus-grid { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.bonus-grid > li { display: flex; flex-direction: column; gap: 4px; }
+.bonus-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; height: 100%;
+  padding: 10px 6px; border-radius: 14px; background: #f7f3ff; text-align: center; }
+.bonus-tile .ico { font-size: 30px; line-height: 1.1; }
+.bonus-tile .name { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.bonus-tile .stars { font-size: 12px; }
+.row-move { flex-direction: row; justify-content: space-between; }
+.row-move button { min-height: 28px; padding: 0 10px; font-size: 12px; }
+ul[data-order] > li:first-child .row-move [data-move="-1"], ul[data-order] > li:last-child .row-move [data-move="1"] { visibility: hidden; }
+dialog.sheet { border: 0; border-radius: 20px; padding: 18px; width: min(420px, calc(100% - 24px)); box-shadow: 0 10px 40px #1d173340; }
+dialog.sheet::backdrop { background: #1d173366; }
+dialog.sheet h2 { text-align: center; margin: 4px 0; }
+dialog.sheet label, dialog.sheet .primary { display: block; margin-top: 12px; }
+.sheet-icon { font-size: 56px; text-align: center; }
