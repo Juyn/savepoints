@@ -243,8 +243,6 @@
 .sp-deco { line-height: 1; }
 .sp-tree { left: 6%; bottom: 20%; font-size: 120px; }
 .sp-tree2 { right: 8%; bottom: 22%; font-size: 90px; }
-.sp-f1 { left: 24%; bottom: 7%; font-size: 34px; } .sp-f2 { right: 27%; bottom: 10%; font-size: 30px; }
-.sp-f3 { right: 18%; bottom: 4%; font-size: 30px; }
 [data-moment="nuit"] .sp-deco { filter: brightness(.45) saturate(.6); }
 [data-moment="crépuscule"] .sp-deco { filter: brightness(.8); }
 
@@ -261,3 +259,20 @@
 /* a missed routine dims her world a little, never much */
 .sp-stage[data-mood="sad"] .sp-scene { filter: saturate(.7) brightness(.95); }
 .sp-stage[data-mood="pensive"] .sp-scene { filter: saturate(.85); }
+
+/* ------------------------------------------------------------ her garden: one plant per routine */
+.sp-walkzone { top: 0; bottom: 0; left: 0; right: 0; pointer-events: none; }
+.sp-garden { inset: 0; }
+.sp-plant { position: absolute; bottom: 4%; width: 140px; margin-left: -70px; display: flex; flex-direction: column;
+  align-items: center; transform-origin: 50% 100%; }
+.sp-plant-icon { font-size: 56px; line-height: 1; height: 100px; display: flex; align-items: flex-end; transform-origin: 50% 100%; }
+.sp-g2 .sp-plant-icon { font-size: 74px; }
+.sp-g3 .sp-plant-icon { font-size: 92px; animation: sp-sway 6s ease-in-out infinite; }
+.sp-mound { width: 96px; height: 20px; margin-top: -4px; border-radius: 50% 50% 40% 40%; background: #8a5a3b; }
+.sp-tag { margin-top: 6px; padding: 1px 10px; border-radius: 999px; background: #ffffffb3; font-size: 17px; font-weight: 700; color: #3d3556; white-space: nowrap; }
+.sp-grow .sp-plant-icon { animation: sp-grow .7s cubic-bezier(.3,1.7,.5,1); }
+@keyframes sp-grow { 0% { transform: scale(.3); } 100% { transform: scale(1); } }
+@keyframes sp-sway { 50% { transform: rotate(3deg); } }
+[data-moment="nuit"] .sp-plant-icon { filter: brightness(.55) saturate(.7); }
+[data-moment="nuit"] .sp-mound { background: #4a3527; }
+[data-moment="nuit"] .sp-tag { background: #ffffff55; color: #e8e6ff; }

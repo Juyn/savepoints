@@ -43,8 +43,9 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
         <div class="sp-hill sp-h1"></div><div class="sp-hill sp-h2"></div>
         <div class="sp-ground"></div>
         <span class="sp-deco sp-tree">🌳</span><span class="sp-deco sp-tree2">🌲</span>
-        <span class="sp-deco sp-f1">🌼</span><span class="sp-deco sp-f2">🌷</span><span class="sp-deco sp-f3">🍄</span>
         <div class="sp-glow">${'<i></i>'.repeat(6)}</div>
+        <div class="sp-garden"></div>
+        <div class="sp-walkzone"></div>
       </div>
       <div class="sp-bubble" aria-live="polite"></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
@@ -136,10 +137,41 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     const want = strollWanted();
     if (want === strolling) return;
     strolling = want;
-    if (want) mascot.setIdle(true, stage);
+    if (want) stroll();
     else mascot.setIdle(false);
   }
-  setInterval(() => { if (mascot && strolling) mascot.setIdle(true, stage); }, STROLL_MS);
+  setInterval(() => { if (mascot && strolling) stroll(); }, STROLL_MS);
+
+  // A stroll is a visit to one of her plants: the walk zone runs from her spot to that plant, so the
+  // module (which walks to the side with room) takes her there, looks around, and brings her back.
+  function stroll() {
+    const plants = [...root.querySelectorAll('.sp-plant')];
+    const zone = $('.sp-walkzone');
+    if (!plants.length) { mascot.setIdle(true, stage); return; }
+    const x = parseFloat(plants[Math.floor(Math.random() * plants.length)].style.left);
+    zone.style.left = `${Math.min(x, 50) - (x < 50 ? 4 : 0)}%`;
+    zone.style.right = `${100 - Math.max(x, 50) - (x > 50 ? 4 : 0)}%`;
+    mascot.setIdle(true, zone);
+  }
+
+  // Her garden: one plant per routine of the day, left to right in time order. It grows with each
+  // task of its routine and blooms when the routine is complete. A forgotten task never wilts it.
+  const PLANT_X = { 1: [20], 2: [18, 80], 3: [16, 29, 80], 4: [15, 28, 72, 85], 5: [14, 26, 74, 86, 38] };
+  const FLOWERS = ['🌻', '🌷', '🌸', '🌼', '🪷'];
+  let grown = {};
+  function renderGarden(slots) {
+    const xs = PLANT_X[Math.min(slots.length, 5)] || [];
+    const html = slots.slice(0, 5).map((s, i) => {
+      const ratio = s.total ? s.done / s.total : 0;
+      const stage_ = ratio >= 1 ? 3 : ratio >= 0.5 ? 2 : ratio > 0 ? 1 : 0;
+      const icon = stage_ === 3 ? FLOWERS[i % FLOWERS.length] : stage_ === 2 ? '🌿' : stage_ === 1 ? '🌱' : '';
+      const pop = grown[s.key] !== undefined && grown[s.key] < stage_ ? ' sp-grow' : '';
+      grown[s.key] = stage_;
+      return `<div class="sp-plant sp-g${stage_}${pop}" style="left:${xs[i]}%">
+        <span class="sp-plant-icon">${icon}</span><span class="sp-mound"></span><span class="sp-tag">${esc(s.label)}</span></div>`;
+    }).join('');
+    $('.sp-garden').innerHTML = html;
+  }
 
   // What she says about an event, for a few seconds: one of the lines her voice wrote for it, if any.
   const CHEER_MS = 5000;
@@ -234,6 +266,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     } else syncMascot();
     if (Date.now() > cheerUntil) $('.sp-bubble').textContent = mood.line || mood.reason;
     setScene(b.now);
+    renderGarden(b.slots);
 
     const active = b.slots.find((s) => s.status === 'active');
     if (active && active.key !== activeSlot) {
