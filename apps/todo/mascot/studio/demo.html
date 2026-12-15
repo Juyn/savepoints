@@ -1,0 +1,54 @@
+<!doctype html><html lang="fr"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pistache · Studio 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173c37;background:#f8f7ef;font:16px system-ui}main{max-width:1150px;margin:auto;padding:4vh 24px}header,.row{display:flex;justify-content:space-between;align-items:center}h1{letter-spacing:-.05em;font-size:36px;margin:0}header{margin-bottom:26px}small,#fps{font-weight:650;color:#367062}article{display:grid;grid-template-columns:1.04fr 1fr;gap:40px;align-items:center}section{border-radius:36px;background:radial-gradient(ellipse at center,#fffef7,#e2f1e2);text-align:center;padding:12px 0 25px}#stage{max-width:520px;margin:auto;cursor:pointer}h2{font-size:18px;margin:22px 0 12px}.grid{display:flex;gap:8px;flex-wrap:wrap}button{border:1px solid #d6dfd6;border-radius:15px;background:white;padding:13px 15px;font:inherit;color:inherit;cursor:pointer}button:hover{border-color:teal}button[aria-pressed=true]{background:#13594c;color:white}input{width:100%;accent-color:#146b59;margin:12px 0 20px}output{font-variant-numeric:tabular-nums}hr{border:0;border-top:1px solid #d6dfd6;margin:26px 0}#fps{background:#dfefdf;border-radius:99px;padding:10px 18px}#status{margin-top:8px;font-size:14px} @media(max-width:780px){article{grid-template-columns:1fr;gap:4px}#stage{max-width:325px}main{padding:16px}button{padding:10px}}
+</style>
+<main><header><h1>Pistache <small style="font-size:16px;letter-spacing:0">3D</small></h1><span id=fps>… i/s</span></header>
+<article><section><div id=stage></div><small>Touche Pistache ou fais glisser ton doigt</small><div id=status role=status></div></section>
+<aside><h2>Humeur</h2><div class=grid id=moods></div>
+<h2>Réactions</h2><div class=grid id=actions></div><hr>
+<label class=row for=energy>Énergie de l’encouragement <output id=eout>50 %</output></label><input id=energy type=range value=50>
+<label class=row for=tint>Teinte du pelage <output id=hout>174°</output></label><input id=tint type=range max=359 value=174>
+</aside></article></main>
+<script type="module">
+import {createMascot} from '../../kiosk/pistache.js'
+const $=id=>document.getElementById(id)
+try{
+const m=await createMascot($('stage'),{hue:174,vendor:new URL('../../../../packages/web-vendor',import.meta.url).href})
+let current='neutral'
+const moods={neutral:'Neutre',encourage:'Encouragement',content:'Contente',joy:'Joie',pensive:'Pensive',sad:'Triste',sleep:'Sommeil'}
+const actions={small:'Tâche cochée',big:'Grande fête',bonus:'Bonus',undo:'Décochée',tickle:'Chatouilles','slot-start':'Début de routine',relief:'Soulagement',doze:'Endormissement',wake:'Réveil'}
+function select(n){
+ current=n;m.setMood(n,+$('energy').value/100)
+ for(const b of $('moods').children)b.setAttribute('aria-pressed',String(b.id===n))
+}
+let timer
+for(const [group,items] of Object.entries({moods,actions}))for(const [id,title] of Object.entries(items)){
+ const b=document.createElement('button');b.textContent=title;b.id=id;$(group).append(b)
+ b.onclick=()=>{
+  clearTimeout(timer)
+  if(group==='moods')return select(id)
+  if(['small','big'].includes(id))m.celebrate(id==='big')
+  else if(id==='tickle')m.poke()
+  else if(['bonus','undo','slot-start'].includes(id))m.react(id)
+  else {
+   const [before,after]={doze:['neutral','sleep'],wake:['sleep','neutral'],relief:['sad','content']}[id]
+   if(current===before)select(after)
+   else {select(before);timer=setTimeout(()=>select(after),950)}
+  }
+ }
+}
+select(current)
+$('energy').oninput=e=>{clearTimeout(timer);$('eout').value=e.target.value+' %';select('encourage')}
+$('tint').oninput=e=>{$('hout').value=e.target.value+'°';m.setHue(+e.target.value)}
+let count=0,time=performance.now()
+function fps(now){
+ count++
+ if(now-time>=1000){$('fps').textContent=Math.round(1000*count/(now-time))+' i/s';count=0;time=now}
+ requestAnimationFrame(fps)
+}
+requestAnimationFrame(fps)
+const pref=matchMedia('(prefers-reduced-motion: reduce)')
+pref.onchange=()=>$('status').textContent=pref.matches?'Mouvements réduits':''
+pref.onchange()
+}catch(e){$('status').textContent=e.message;console.error(e)}
+</script></html>

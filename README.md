@@ -14,6 +14,16 @@ Des petits outils faits maison pour aider un enfant au quotidien. Ils ont été 
 
 D'autres outils viendront s'ajouter dans `apps/`.
 
+## Pistache
+
+Pistache accompagne les routines du [Todo](apps/todo). Ses sept humeurs suivent la progression de l’enfant. Elle réagit au toucher et peut se promener quand la tablette est au repos.
+
+<p align="center">
+  <img src="apps/todo/mascot/Apercu.png" alt="Pistache au repos, pensive et joyeuse" width="70%">
+</p>
+
+Le [kit de Pistache](apps/todo/mascot) regroupe les démos, la planche des expressions et les [scènes Blender](apps/todo/mascot/blender). Pour essayer la mascotte hors ligne, ouvre `apps/todo/mascot/demo.html` dans Chromium. Sur la tablette, [le module three.js](apps/todo/kiosk/pistache.js) dessine et anime Pistache en temps réel.
+
 ## Principes
 
 - **Local d'abord** : tout tourne sur le réseau de la maison, sans compte en ligne et sans service tiers.
