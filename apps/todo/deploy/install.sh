@@ -54,9 +54,19 @@ if [ -d "$LIVE" ]; then
 fi
 
 systemctl restart savepoints-todo.service
-sleep 2
+# wait for it to answer (up to 30 s: the first start after an update compiles the venv's modules)
+python3 - <<'PY'
+import time, urllib.request as u
+for _ in range(30):
+    try:
+        print(u.urlopen("http://127.0.0.1:8081/healthz", timeout=5).read().decode(), "local OK")
+        break
+    except OSError:
+        time.sleep(1)
+else:
+    raise SystemExit("savepoints-todo does not answer on 127.0.0.1:8081: journalctl -u savepoints-todo -n 50")
+PY
 systemctl --no-pager --lines=5 status savepoints-todo.service
-python3 -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8081/healthz', timeout=5).read().decode(), 'local OK')"
 
 # The kiosk loads the todo view once, when its page opens: reload it so the screen shows this version.
 # Here the kiosk is cage + Chromium started from tty1's autologin; skip with KIOSK_RELOAD=0.

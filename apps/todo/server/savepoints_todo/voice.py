@@ -144,22 +144,29 @@ class Voice:
         self.status = "off"
         self.retry_at: datetime | None = None
         self.wake = threading.Event()
-        try:
-            import anthropic  # noqa: F401  (optional dependency, from the venv made by install.sh)
-        except ImportError:
-            self.status = "off: le paquet anthropic n'est pas installé"
-            return
         if not os.environ.get("ANTHROPIC_API_KEY"):
             self.status = "off: pas de clé ANTHROPIC_API_KEY"
+        else:
+            self.status = "starting"
+
+    def start(self) -> None:
+        # The SDK takes a few seconds to import on the tablet: do it in the background, after the
+        # listeners are up, so the kiosk never waits for it.
+        if self.status == "starting":
+            threading.Thread(target=self._run, daemon=True, name="voice").start()
+
+    def _run(self) -> None:
+        try:
+            import anthropic  # optional dependency, from the venv made by install.sh
+        except ImportError:
+            self.status = "off: le paquet anthropic n'est pas installé"
+            log.info("voice: %s", self.status)
             return
-        import anthropic
         self.anthropic = anthropic
         self.client = anthropic.Anthropic(timeout=60.0, max_retries=2)
         self.status = "on"
-
-    def start(self) -> None:
-        if self.client:
-            threading.Thread(target=self._loop, daemon=True, name="voice").start()
+        log.info("voice: on")
+        self._loop()
 
     def profile_changed(self) -> None:
         store.set_setting(self.db, "voice_pool", None)       # old lines may use an old nickname

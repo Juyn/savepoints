@@ -80,7 +80,6 @@ def cmd_serve(args) -> int:
         logging.warning("no TLS certificate: the parents' app is disabled (SAVEPOINTS_TLS_CERT / SAVEPOINTS_TLS_KEY)")
     notifier.start()
     voice.start()
-    logging.info("voice: %s", voice.status)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
