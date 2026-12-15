@@ -70,13 +70,28 @@ function pairScreen() {
     <h1>Bienvenue 👋</h1>
     <label>Nom de ce téléphone<input name="name" required maxlength="40" placeholder="Ex. : Téléphone de Papa" autocomplete="off"></label>
     <button class="primary" type="submit">Appairer ce téléphone</button>
+    <p id="pair-status" class="error" role="alert"></p>
   </form>`;
   document.getElementById('pair').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = new FormData(e.target).get('name');
-    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, name }) });
-    const data = await r.json();
-    if (!r.ok) { toast(data.error === 'this pairing code is not valid anymore' ? 'Ce QR code a expiré, demandes-en un nouveau.' : data.error); return; }
+    const btn = e.target.querySelector('button');
+    const status = document.getElementById('pair-status');
+    btn.disabled = true;
+    btn.textContent = 'Appairage…';
+    status.textContent = '';
+    const fail = (msg) => { btn.disabled = false; btn.textContent = 'Appairer ce téléphone'; status.textContent = msg; };
+    let r, data;
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15000);
+      r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, name }), signal: ctl.signal });
+      clearTimeout(timer);
+      data = await r.json().catch(() => ({}));
+    } catch (err) {
+      return fail(`La tablette ne répond pas (${err.name === 'AbortError' ? 'délai dépassé' : err.message}). Vérifie le Wi-Fi et réessaie.`);
+    }
+    if (!r.ok) return fail(data.error === 'this pairing code is not valid anymore' ? 'Ce QR code a expiré ou a déjà servi : demandes-en un nouveau.' : `Erreur ${r.status} : ${data.error || 'inconnue'}`);
     localStorage.setItem(KEY, data.key);
     history.replaceState(null, '', '/');
     toast('Téléphone appairé ✔');

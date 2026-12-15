@@ -105,3 +105,6 @@ dialog.sheet::backdrop { background: #1d173366; }
 dialog.sheet h2 { text-align: center; margin: 4px 0; }
 dialog.sheet label, dialog.sheet .primary { display: block; margin-top: 12px; }
 .sheet-icon { font-size: 56px; text-align: center; }
+
+.error { color: var(--danger); font-weight: 600; margin: 10px 0 0; }
+.error:empty { display: none; }
