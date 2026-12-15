@@ -77,18 +77,55 @@ design est dans [`mascot/`](mascot).
 Elle vit dans un petit décor qui suit l'heure : aube, journée, goûter, crépuscule et nuit (soleil qui
 traverse le ciel, nuages lents, étoiles et lucioles le soir). Tout est en CSS dans `kiosk/todo-view.css`.
 
-### Sa voix
+Entre les routines, elle a de quoi s'occuper (rien de tout cela pendant une routine, pour ne pas
+distraire) :
 
-Ses petites phrases peuvent être écrites par Claude (Sonnet, `server/savepoints_todo/voice.py`) :
-une fois par moment de la journée, le serveur demande quelques répliques courtes, positives et un peu
-drôles pour chaque situation (routine en cours, tout fait, oublis, promenade…) et chaque événement
-(tâche cochée, bonus, début de routine…), avec le prénom et les surnoms de l'enfant saisis dans l'app
-des parents. Elles sont gardées dans la base ; la tablette n'attend jamais le réseau.
+- **Son jardin** : une plante par routine du jour, qui sort de terre à la première tâche, prend des
+  feuilles à la moitié et fleurit quand la routine est complète. Elle va les voir en se promenant.
+- **Son rythme** : elle dort la nuit (de 20 min après la dernière routine à 20 min avant la
+  première) et fait la sieste de 13 h 30 à 15 h. Un toucher ou une tâche cochée la réveille 30 s ;
+  le matin, elle s'étire et dit bonjour.
+- **Ses visiteurs** : toutes les 1 à 3 minutes, un petit animal traverse le décor (papillon, oiseau,
+  escargot, coccinelle le jour ; hibou, hérisson le soir). Touché, il sautille et elle le salue.
+  Aucun avec « réduire les animations ». `spTodo.visit('papillon')` en appelle un tout de suite.
 
-C'est optionnel : sans le paquet `anthropic`, sans clé `ANTHROPIC_API_KEY` dans
-`/etc/savepoints/todo.env`, sans crédit ou en cas d'erreur, elle garde ses phrases habituelles.
-Le prénom et les surnoms restent sur la tablette ; ils sont envoyés à l'API d'Anthropic quand les
-phrases sont écrites.
+### Sa voix (Claude Sonnet)
+
+Ses petites phrases peuvent être écrites par Claude (`server/savepoints_todo/voice.py`) : à chaque
+moment de la journée (matin, journée, après-midi, soir), le serveur demande 6 répliques courtes,
+positives et un peu drôles pour chaque situation (routine en cours, tout fait, oublis, promenade…)
+et chaque événement (tâche cochée, bonus, début de routine, dodo, réveil…), avec le prénom et les
+surnoms de l'enfant. Elles sont gardées dans la base : la tablette n'attend jamais le réseau.
+
+C'est optionnel : sans le paquet `anthropic`, sans clé, sans crédit ou en cas d'erreur, elle garde
+ses phrases habituelles, et le serveur réessaie plus tard tout seul.
+
+#### La configurer
+
+1. **Une clé d'API** : la créer dans la [console Claude](https://platform.claude.com/), avec un
+   peu de crédit. Le coût est faible : environ 4 demandes par jour (une par moment).
+2. **La poser sur la tablette**, jamais dans le dépôt :
+   ```sh
+   sudo nano /etc/savepoints/todo.env     # ajouter la ligne ANTHROPIC_API_KEY=sk-ant-…
+   sudo sh ~/savepoints/apps/todo/deploy/install.sh
+   ```
+   `install.sh` crée `/opt/savepoints/venv` (Debian 13 n'a pas de paquet `python3-anthropic`), y
+   installe le SDK officiel `anthropic`, rend `todo.env` lisible par root seul (`chmod 600`) et
+   relance le service, qui tourne avec le Python de ce venv.
+3. **Le prénom et les surnoms** : app des parents › Réglages › carte « L'enfant ». La même carte
+   dit si la voix marche (« Ses phrases sont écrites par Claude… ») ou pourquoi elle est en pause.
+4. **Vérifier** : `journalctl -u savepoints-todo | grep voice` doit montrer `voice: N lines for …`.
+
+| Réglage | Valeur | Où |
+|---|---|---|
+| Modèle | `claude-sonnet-5-5` | `MODEL` dans `voice.py` |
+| Effort | `medium`, réponse en JSON structuré (schéma imposé) | `output_config` |
+| Repli en cas de refus | `fallbacks="default"` (bêta `server-side-fallback-2026-07-01`) | `refresh()` |
+| Pauses après erreur | clé refusée ou crédit épuisé : 6 h ; refus : 3 h ; requête refusée, trop de demandes, erreur du service : 30 min ; pas de réseau : 15 min | `_fail()` |
+
+Confidentialité : le prénom et les surnoms restent sur la tablette ; ils ne partent vers l'API
+d'Anthropic qu'au moment où les phrases sont écrites. Rien d'autre sur l'enfant n'est envoyé (ni
+tâches cochées, ni historique) : seulement le moment, le jour et le nom des routines.
 
 ## L'essayer sur son ordinateur
 
@@ -122,8 +159,7 @@ Plusieurs valeurs sont propres à notre maison et sont à adapter : le nom de do
    relancer après chaque mise à jour. Sans certificat, la vue tablette marche déjà ; l'app des
    parents arrive avec le certificat. Le jeton Cloudflare (Zone › DNS › Edit) ne vit que sur la
    tablette, dans `/etc/savepoints/cloudflare.ini` ; `deploy/handoff.py` permet de l'y amener
-   chiffré. Pour la voix de la mascotte, ajouter `ANTHROPIC_API_KEY=…` dans
-   `/etc/savepoints/todo.env` (le fichier n'est lisible que par root), puis relancer `install.sh`.
+   chiffré. Pour la voix de la mascotte, voir [La configurer](#la-configurer).
 3. Ajouter la vue au kiosque : [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
 4. Appairer les téléphones : `python3 -m savepoints_todo pair` (dans `server/`) affiche un QR code
    sur la tablette.

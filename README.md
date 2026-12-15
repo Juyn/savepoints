@@ -16,7 +16,7 @@ D'autres outils viendront s'ajouter dans `apps/`.
 
 ## Pistache
 
-Pistache accompagne les routines du [Todo](apps/todo). Ses sept humeurs suivent la progression de l’enfant. Elle réagit au toucher et peut se promener quand la tablette est au repos.
+Pistache accompagne les routines du [Todo](apps/todo). Ses sept humeurs suivent la progression de l’enfant. Elle réagit au toucher et, entre les routines, s'occupe de son jardin, fait la sieste et reçoit des visiteurs. Ses phrases peuvent être écrites par Claude Sonnet (optionnel, voir [Sa voix](apps/todo/README.md#sa-voix-claude-sonnet)).
 
 <p align="center">
   <img src="apps/todo/mascot/Apercu.png" alt="Pistache au repos, pensive et joyeuse" width="70%">
