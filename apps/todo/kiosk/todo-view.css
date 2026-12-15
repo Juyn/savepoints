@@ -293,3 +293,16 @@
 .sp-stage[data-mood="sleep"] .sp-scene { filter: brightness(.9); }
 .sp-stage[data-mood="sleep"] .sp-still { animation-duration: 7s; }
 @media (prefers-reduced-motion: reduce) { .sp-zzz i { animation: none; opacity: .8; } .sp-zzz i:nth-child(2) { transform: translate(30px,-50px); } .sp-zzz i:nth-child(3) { transform: translate(60px,-100px); } }
+
+/* Visitors: one little animal at a time crosses the scene between routines. Big touch target. */
+.sp-visitors { position: absolute; inset: 0; z-index: 1; pointer-events: none; }  /* in front of her */
+.sp-visitor { position: absolute; left: -10%; bottom: 13%; padding: 18px; margin: -18px; line-height: 1;
+  font-size: 52px; pointer-events: auto; cursor: pointer; }
+.sp-visitor i { display: block; font-style: normal; }
+.sp-v-papillon i { animation: sp-flap .35s ease-in-out infinite alternate; }
+.sp-v-oiseau { font-size: 46px; }
+.sp-v-oiseau i { animation: sp-flap .5s ease-in-out infinite alternate; }
+.sp-v-escargot, .sp-v-coccinelle, .sp-v-herisson { font-size: 44px; }
+.sp-v-hibou { font-size: 60px; }
+@keyframes sp-flap { from { transform: scaleY(1) translateY(0); } to { transform: scaleY(.8) translateY(-4px); } }
+[data-moment="nuit"] .sp-visitor { filter: brightness(.75); }

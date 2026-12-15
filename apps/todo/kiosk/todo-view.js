@@ -50,6 +50,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       <div class="sp-bubble" aria-live="polite"></div>
       <div class="sp-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
+      <div class="sp-visitors" aria-hidden="true"></div>
       <div class="sp-name"></div>
       <div class="sp-jar" aria-label="Cagnotte d'étoiles"><span class="sp-jar-star" aria-hidden="true">⭐</span><b class="sp-jar-n">0</b></div>
       <div class="sp-confetti" aria-hidden="true"></div>
@@ -209,6 +210,71 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   }
   function wakeUp() { say(pick('wakeup')); }
   stage.addEventListener('pointerdown', wake);
+
+  // Visitors: now and then, between routines, a little animal crosses her world, slowly, one at a
+  // time: a butterfly or a bird by day, a snail in the grass, an owl on the tree or a hedgehog at
+  // night. Touching one makes it hop and Pistache greets it. Nothing comes during a routine.
+  const VISIT_EVERY = [80000, 160000];
+  const VISITORS = {
+    papillon: { icon: '🦋', when: ['aube', 'jour', 'goûter'], ms: 24000, say: 'Oh, un papillon ! Bonjour toi !' },
+    oiseau: { icon: '🐦', when: ['aube', 'jour', 'goûter', 'crépuscule'], ms: 15000, say: 'Cui-cui ! Il chante mieux que moi !' },
+    escargot: { icon: '🐌', when: ['jour', 'goûter'], ms: 45000, say: "Prends ton temps, monsieur l'escargot !" },
+    coccinelle: { icon: '🐞', when: ['jour', 'goûter'], ms: 26000, say: 'Une coccinelle ! Ça porte bonheur !' },
+    hibou: { icon: '🦉', when: ['crépuscule', 'nuit'], ms: 30000, say: 'Hou-hou ! Bonsoir, le hibou !' },
+    herisson: { icon: '🦔', when: ['crépuscule', 'nuit'], ms: 36000, say: 'Un hérisson ! Tout piquant mais tout mignon !' },
+  };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let visitTimer = null;
+  function planVisit() {
+    clearTimeout(visitTimer);
+    visitTimer = setTimeout(visit, VISIT_EVERY[0] + Math.random() * (VISIT_EVERY[1] - VISIT_EVERY[0]));
+  }
+  function visit(name) {
+    planVisit();
+    const layer = $('.sp-visitors');
+    const busy = !state || state.slots.some((s) => s.status === 'active') || !onScreen || paused;
+    if (!name && (busy || calm.matches || layer.childElementCount)) return;
+    const moment = stage.dataset.moment;
+    const names = Object.keys(VISITORS).filter((n) => VISITORS[n].when.includes(moment));
+    name = name || names[Math.floor(Math.random() * names.length)];
+    const v = VISITORS[name];
+    if (!v) return;
+    const el = document.createElement('span');
+    el.className = `sp-visitor sp-v-${name}`;
+    el.innerHTML = `<i>${v.icon}</i>`;
+    layer.append(el);
+    const ltr = Math.random() < 0.5;
+    const from = ltr ? -8 : 108, to = ltr ? 108 : -8;
+    const x = (f) => `${from + (to - from) * f}%`;
+    let frames;
+    if (name === 'papillon') {                            // wavy flight across the middle
+      frames = [0, .2, .4, .6, .8, 1].map((f, i) => ({ left: x(f), bottom: `${40 + (i % 2 ? 12 : 0) + 6 * Math.sin(f * 7)}%` }));
+    } else if (name === 'oiseau') {                       // straight across the sky
+      frames = [{ left: x(0), bottom: '78%' }, { left: x(.5), bottom: '84%' }, { left: x(1), bottom: '76%' }];
+    } else if (name === 'hibou') {                        // lands on the tree, stays a while, leaves
+      frames = [{ left: '7.5%', bottom: '35%', opacity: 0 }, { left: '7.5%', bottom: '35%', opacity: 1, offset: .1 },
+        { left: '7.5%', bottom: '35%', opacity: 1, offset: .9 }, { left: '7.5%', bottom: '35%', opacity: 0 }];
+    } else {                                              // crawls through part of the grass and back out
+      const a = ltr ? -6 : 106, b = ltr ? 34 + Math.random() * 20 : 66 - Math.random() * 20;
+      frames = [{ left: `${a}%`, bottom: '13%' }, { left: `${b}%`, bottom: '13%', offset: .45 },
+        { left: `${b}%`, bottom: '13%', offset: .55 }, { left: `${a}%`, bottom: '13%' }];
+      el.classList.add(ltr ? 'sp-ltr' : 'sp-rtl');
+      el.animate([{ transform: `scaleX(${ltr ? -1 : 1})` }, { transform: `scaleX(${ltr ? -1 : 1})`, offset: .5 },
+        { transform: `scaleX(${ltr ? 1 : -1})`, offset: .5001 }, { transform: `scaleX(${ltr ? 1 : -1})` }], { duration: v.ms });
+    }
+    if (name === 'papillon' || name === 'oiseau') el.style.transform = `scaleX(${ltr ? -1 : 1})`;
+    const run = el.animate(frames, { duration: v.ms, easing: 'linear', fill: 'forwards' });
+    run.onfinish = () => el.remove();
+    el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      const i = el.firstElementChild;
+      i.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-28px)' }, { transform: 'translateY(0)' }],
+        { duration: 500, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+      wake();
+      say(v.say);
+    });
+  }
+  planVisit();
 
   // Her garden: one plant per routine of the day, left to right in time order. It grows with each
   // task of its routine and blooms when the routine is complete. A forgotten task never wilts it.
@@ -584,6 +650,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     homePage: () => (activeSlot && state?.mood.mood === 'encourage' ? 'todo' : null),
     // The kiosk's night overlay hides everything: pause(true) while it is up, pause(false) after.
     pause: (on) => { paused = !!on; syncMascot(); },
+    visit,                                               // visit('papillon'): calls a visitor now (tests)
     destroy: () => { clearInterval(timer); disarm(); seen.disconnect(); mascot?.dispose(); mascot = null; },
   };
 }
