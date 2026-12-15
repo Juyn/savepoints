@@ -77,6 +77,12 @@ design est dans [`mascot/`](mascot).
 Elle vit dans un petit décor qui suit l'heure : aube, journée, goûter, crépuscule et nuit (soleil qui
 traverse le ciel, nuages lents, étoiles et lucioles le soir). Tout est en CSS dans `kiosk/todo-view.css`.
 
+Sa couleur change toutes les heures, au hasard (le serveur la choisit, au moins 77° de la
+précédente). On peut garder une couleur fixe dans l'app des parents, avec l'interrupteur « Couleur
+surprise ». Quand elle est contente, elle devient arc-en-ciel : sa couleur parcourt la roue et une
+aura arc-en-ciel tourne derrière elle. C'est d'autant plus intense qu'elle est joyeuse, avec un
+éclat de plus à chaque tâche cochée.
+
 Entre les routines, elle a de quoi s'occuper (rien de tout cela pendant une routine, pour ne pas
 distraire) :
 
