@@ -1,14 +1,43 @@
 # Savepoints
 
-Small family tools, each one in `apps/`, sharing what they can in `packages/`.
+Des petits outils faits maison pour aider un enfant au quotidien. Ils ont été construits avec une IA, testés en famille et pensés pour tourner chez soi, sans cloud.
 
-| App | What it does |
-|---|---|
-| [`apps/todo`](apps/todo) | Routines and tasks on the living-room tablet, with a mascot whose mood follows what gets done; a PWA for the adults. Next: [run it on any Android or Linux tablet](apps/todo/TODO.md). |
+<p align="center">
+  <img src="apps/todo/docs/tablette-routine.png" alt="La routine du matin sur la tablette, avec la mascotte" width="70%">
+</p>
 
-`packages/web-vendor` holds third-party browser code vendored as is (no build, no CDN at runtime):
-- `qrcode.js`: QR Code Generator for JavaScript, Kazuhiko Arase, MIT license.
-- `three/`: three.js r187 (0.187.0), three.js authors, MIT license (see `three/LICENSE`).
+## Les outils
 
-No personal data lives in this repository: names, schedules and tasks are entered in the apps
-and stay in their databases on the tablet.
+| Outil | Ce qu'il fait | État |
+|---|---|---|
+| [**Todo à mascotte**](apps/todo) | Les routines et les tâches de l'enfant sur la tablette du salon. Une mascotte réagit à ce qui est fait, et des bonus remplissent une cagnotte d'étoiles. Les parents gèrent tout depuis une petite app sur leur téléphone. | En service à la maison |
+
+D'autres outils viendront s'ajouter dans `apps/`.
+
+## Principes
+
+- **Local d'abord** : tout tourne sur le réseau de la maison, sans compte en ligne et sans service tiers.
+- **Simple à héberger** : Python et la bibliothèque standard côté serveur, du JavaScript sans build côté écran.
+- **Aucune donnée personnelle dans le dépôt** : les prénoms, les horaires et les tâches se saisissent dans les apps et restent dans leur base, sur la tablette.
+
+## Organisation du dépôt
+
+```
+apps/
+  todo/            le todo à mascotte (serveur, vue tablette, app parents, déploiement)
+packages/
+  web-vendor/      code navigateur tiers, copié tel quel (pas de CDN à l'exécution)
+```
+
+## Pour commencer
+
+- Essayer le todo sur son ordinateur : voir [L'essayer sur son ordinateur](apps/todo/README.md#lessayer-sur-son-ordinateur).
+- L'installer sur une tablette : voir [L'installer sur une tablette](apps/todo/README.md#linstaller-sur-une-tablette).
+- La suite (faire tourner Savepoints sur une tablette Android ou Linux) : voir [TODO.md](apps/todo/TODO.md).
+
+## Licences tierces
+
+`packages/web-vendor` contient :
+
+- `qrcode.js` : QR Code Generator for JavaScript, de Kazuhiko Arase, sous licence MIT.
+- `three/` : three.js r187 (0.187.0), des auteurs de three.js, sous licence MIT (voir `three/LICENSE`).
