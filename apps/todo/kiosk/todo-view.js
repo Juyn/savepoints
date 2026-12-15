@@ -48,6 +48,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
         <div class="sp-walkzone"></div>
       </div>
       <div class="sp-bubble" aria-live="polite"></div>
+      <div class="sp-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></div>
       <div class="sp-mascot"><img class="sp-still" alt="" src="${api}/kiosk/assets/pistache.webp"></div>
       <div class="sp-name"></div>
       <div class="sp-jar" aria-label="Cagnotte d'étoiles"><span class="sp-jar-star" aria-hidden="true">⭐</span><b class="sp-jar-n">0</b></div>
@@ -119,8 +120,12 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     if (!mascotWanted()) { made.dispose(); return; }     // hidden or paused while it was loading
     mascot = made;
     box.classList.add('sp-3d');
-    mascot.setMood(state.mood.mood, state.mood.energy);
     strolling = null;
+    if (wakePending) {                                   // the screen comes on in the morning: she was asleep
+      wakePending = false;
+      mascot.setMood('sleep', 0);
+      setTimeout(() => { if (mascot && state) { wakeUp(); render(state); } }, WAKE_DELAY_MS);
+    } else mascot.setMood(...moodNow());
     syncStroll();
     if (cue && Date.now() - cue.at < CUE_MS) react(cue.kind);
     cue = null;
@@ -131,7 +136,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // per setIdle(true), and every spontaneous gesture pushes it back, so it is asked again now and then.
   const STROLL_MS = 45000;
   let strolling = null;
-  const strollWanted = () => !!state && ['neutral', 'content'].includes(state.mood.mood);
+  const strollWanted = () => !!state && ['neutral', 'content'].includes(moodNow()[0]);
   function syncStroll() {
     if (!mascot) return;
     const want = strollWanted();
@@ -153,6 +158,57 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     zone.style.right = `${100 - Math.max(x, 50) - (x > 50 ? 4 : 0)}%`;
     mascot.setIdle(true, zone);
   }
+
+  // Her day. She sleeps at night (from 20 min after the last routine of the day until 20 min before
+  // the first one) and naps after lunch when no routine is running and nothing is on her mind. A touch
+  // wakes her for a little while; so does a checked task. In the morning she wakes up stretching, and if
+  // the screen was off then, she does it when it comes back on.
+  const NAP = [13.5, 15];
+  const WOKEN_MS = 30000;
+  const WAKE_DELAY_MS = 2500;
+  const LINES = {
+    asleep: ['Zzz… 💤', 'Zzz… je rêve de nuages en guimauve…', 'Chut… je fais dodo. Zzz…'],
+    woken: ['Hein ? Oh, coucou toi !', 'Je faisais un petit somme… Coucou !'],
+    wakeup: ['Ouaaah… Bonjour ! Bien dormi ?', "Bonjour ! Je m'étire… et c'est parti !"],
+  };
+  let wokenUntil = 0;
+  let wokenTimer = null;
+  let lastRest;             // undefined until the first board
+  let wakePending = false;
+  let asleepLine = '';
+  const minutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+  function rest(b) {
+    if (b.slots.some((s) => s.status === 'active')) return null;
+    const d = new Date(b.now);
+    const now = d.getHours() * 60 + d.getMinutes();
+    const first = b.slots.length ? Math.min(...b.slots.map((s) => minutes(s.start))) : 390;
+    const last = b.slots.length ? Math.max(...b.slots.map((s) => minutes(s.end))) : 1230;
+    if (now >= last + 20 || now < first - 20) return 'nuit';
+    if (now >= NAP[0] * 60 && now < NAP[1] * 60 && ['neutral', 'content'].includes(b.mood.mood)) return 'sieste';
+    return null;
+  }
+  const asleep = () => !!state && !!rest(state) && Date.now() > wokenUntil;
+  const moodNow = () => (asleep() ? ['sleep', 0] : [state.mood.mood, state.mood.energy]);
+  const pick = (key) => {
+    const lines = (state && state.cheers && state.cheers[key] && state.cheers[key].length && state.cheers[key]) || LINES[key] || [];
+    return lines[Math.floor(Math.random() * lines.length)] || '';
+  };
+  function bubbleText() {
+    if (!asleep()) return state.mood.line || state.mood.reason;
+    if (!asleepLine) asleepLine = pick('asleep');
+    return asleepLine;
+  }
+  function wake() {                                      // a touch, or a checked task, while she sleeps
+    if (!asleep()) return;
+    wokenUntil = Date.now() + WOKEN_MS;
+    clearTimeout(wokenTimer);
+    wokenTimer = setTimeout(() => { asleepLine = ''; if (state) render(state); }, WOKEN_MS + 50);
+    render(state);
+    say(pick('woken'));
+  }
+  function wakeUp() { say(pick('wakeup')); }
+  stage.addEventListener('pointerdown', wake);
 
   // Her garden: one plant per routine of the day, left to right in time order. It grows with each
   // task of its routine and blooms when the routine is complete. A forgotten task never wilts it.
@@ -180,11 +236,14 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   function cheer(kind) {
     const key = { 'all-done': 'party', 'slot-start': 'slot_start' }[kind] || kind;
     const lines = (state && state.cheers && state.cheers[key]) || [];
-    if (!lines.length) return;
-    $('.sp-bubble').textContent = lines[Math.floor(Math.random() * lines.length)];
+    if (lines.length) say(lines[Math.floor(Math.random() * lines.length)]);
+  }
+  function say(text) {
+    if (!text) return;
+    $('.sp-bubble').textContent = text;
     cheerUntil = Date.now() + CHEER_MS;
     clearTimeout(cheerTimer);
-    cheerTimer = setTimeout(() => { cheerUntil = 0; if (state) $('.sp-bubble').textContent = state.mood.line || state.mood.reason; }, CHEER_MS);
+    cheerTimer = setTimeout(() => { cheerUntil = 0; if (state) $('.sp-bubble').textContent = bubbleText(); }, CHEER_MS);
   }
 
   // Her surroundings follow the time of day (the server's clock): dawn, day, afternoon, dusk, night.
@@ -215,6 +274,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const complete = (slot) => !!slot && slot.total > 0 && slot.done === slot.total;
 
   async function check(id) {
+    wake();
     const wasComplete = complete(routineOf(id));
     const bonus = state.bonusCatalog.some((t) => t.id === id);
     checkedAt = Date.now();
@@ -254,17 +314,24 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   let first = true;         // the first board after loading: a slot already running is not "starting"
   function render(b) {
     state = b;
-    const mood = b.mood;
-    stage.dataset.mood = mood.mood;
-    stage.style.setProperty('--energy', mood.energy);
+    const r = rest(b);
+    if (lastRest === 'nuit' && !r) {                      // morning: time to get up
+      wokenUntil = 0;
+      if (mascot) setTimeout(wakeUp, 300); else wakePending = new Date(b.now).getHours() < 12;
+    }
+    if (!r) asleepLine = '';
+    lastRest = r;
+    const [shownMood, shownEnergy] = moodNow();
+    stage.dataset.mood = shownMood;
+    stage.style.setProperty('--energy', shownEnergy);
     $('.sp-name').textContent = b.mascot.name;
     $('.sp-jar-n').textContent = Math.max(0, (b.stars || 0) - flying);
     if (mascot) {
-      mascot.setMood(mood.mood, mood.energy);
+      mascot.setMood(shownMood, shownEnergy);
       syncStroll();
       if (mascotHue !== b.mascot.hue) { mascotHue = b.mascot.hue; mascot.setHue(mascotHue); }
     } else syncMascot();
-    if (Date.now() > cheerUntil) $('.sp-bubble').textContent = mood.line || mood.reason;
+    if (Date.now() > cheerUntil) $('.sp-bubble').textContent = bubbleText();
     setScene(b.now);
     renderGarden(b.slots);
 

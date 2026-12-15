@@ -276,3 +276,20 @@
 [data-moment="nuit"] .sp-plant-icon { filter: brightness(.55) saturate(.7); }
 [data-moment="nuit"] .sp-mound { background: #4a3527; }
 [data-moment="nuit"] .sp-tag { background: #ffffff55; color: #e8e6ff; }
+
+/* Asleep (night or nap): little z's float up beside her, and the scene dims a touch. */
+.sp-zzz { position: absolute; left: 60%; top: 40%; z-index: 2; pointer-events: none; display: none;
+  font-weight: 800; color: #fff; text-shadow: 0 2px 6px #1d173366; }
+.sp-stage[data-mood="sleep"] .sp-zzz { display: block; }
+.sp-zzz i { position: absolute; font-style: normal; opacity: 0; animation: sp-zzz 4.5s ease-in-out infinite; }
+.sp-zzz i:nth-child(1) { font-size: 26px; }
+.sp-zzz i:nth-child(2) { font-size: 34px; animation-delay: 1.5s; }
+.sp-zzz i:nth-child(3) { font-size: 44px; animation-delay: 3s; }
+@keyframes sp-zzz {
+  0% { transform: translate(0, 0) rotate(-8deg); opacity: 0; }
+  20% { opacity: .95; }
+  100% { transform: translate(60px, -110px) rotate(12deg); opacity: 0; }
+}
+.sp-stage[data-mood="sleep"] .sp-scene { filter: brightness(.9); }
+.sp-stage[data-mood="sleep"] .sp-still { animation-duration: 7s; }
+@media (prefers-reduced-motion: reduce) { .sp-zzz i { animation: none; opacity: .8; } .sp-zzz i:nth-child(2) { transform: translate(30px,-50px); } .sp-zzz i:nth-child(3) { transform: translate(60px,-100px); } }

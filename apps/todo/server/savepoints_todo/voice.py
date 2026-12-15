@@ -44,6 +44,9 @@ EVENTS = {
     "undo": "une tâche vient d'être décochée (oups, pas grave)",
     "slot_start": "une routine commence maintenant",
     "party": "l'enfant vient de finir toute sa routine : grande fête",
+    "asleep": "Pistache dort (petite sieste ou la nuit) : une réplique endormie, avec des zzz ou un rêve rigolo",
+    "woken": "l'enfant touche Pistache qui dormait : elle se réveille, un peu surprise, contente de le voir",
+    "wakeup": "le matin, Pistache se réveille en s'étirant et dit bonjour",
 }
 PLACEHOLDERS = {"encourage": {"n", "routine"}, "all_done": {"routine"}, "ahead": {"n", "routine"},
                 "ready_ahead": {"routine"}, "success": {"routine"}, "pensive": {"n", "routine"},
