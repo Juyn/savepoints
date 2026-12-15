@@ -1,0 +1,6 @@
+[Unit]
+Description=Savepoints · restart the Wi-Fi when the chip stops answering
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /etc/savepoints/wifi-watchdog.sh

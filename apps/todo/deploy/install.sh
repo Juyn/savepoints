@@ -20,8 +20,12 @@ install -d -o home -g home -m 750 /var/lib/savepoints-todo
 install -m 755 "$HERE/certbot-deploy-hook.sh" /etc/savepoints/certbot-deploy-hook.sh
 
 install -m 644 "$HERE/savepoints-todo.service" /etc/systemd/system/savepoints-todo.service
+# Wi-Fi watchdog: the tablet's Wi-Fi chip (ath10k) can hang while still associated
+install -m 755 "$HERE/wifi-watchdog.sh" /etc/savepoints/wifi-watchdog.sh
+install -m 644 "$HERE/wifi-watchdog.service" "$HERE/wifi-watchdog.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable savepoints-todo.service
+systemctl enable --now wifi-watchdog.timer
 
 if [ ! -d "$LIVE" ]; then
   if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
