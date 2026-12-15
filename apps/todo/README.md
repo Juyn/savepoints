@@ -75,4 +75,15 @@ Tests: `cd apps/todo/server && python3 -m unittest discover -s tests -t .`
 3. Add the view to maison-kiosk: [kiosk/INTEGRATION.md](kiosk/INTEGRATION.md).
 4. Pair the phones: `python3 -m savepoints_todo pair`.
 
+## When a phone cannot reach the tablet
+
+- `ERR_ADDRESS_UNREACHABLE` on the phone while the tablet screen works: the screen is served by
+  the tablet itself, so it says nothing about its Wi-Fi. Seen twice on the Surface Go: its Wi-Fi
+  chip (ath10k) hung while still listed as connected by the router; `deploy/wifi-watchdog.sh` now
+  reloads the driver. Check from another computer: `ping 192.168.51.20`.
+- Same error in Brave only, while `https://192.168.51.20/healthz` and Chrome work: Brave blocks
+  the name pointing to a local address. Use Chrome for the parents' app.
+- Pairing button that does nothing: the page may come from the service worker's offline copy
+  while the tablet is unreachable. Retry in a private tab; the button now shows the error.
+
 Open work: [TODO.md](TODO.md) (running Savepoints on another Android or Linux tablet).
