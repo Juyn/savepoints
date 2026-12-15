@@ -146,7 +146,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   let cheerUntil = 0;
   let cheerTimer = null;
   function cheer(kind) {
-    const lines = (state && state.cheers && state.cheers[kind.replace('-', '_')]) || [];
+    const key = { 'all-done': 'party', 'slot-start': 'slot_start' }[kind] || kind;
+    const lines = (state && state.cheers && state.cheers[key]) || [];
     if (!lines.length) return;
     $('.sp-bubble').textContent = lines[Math.floor(Math.random() * lines.length)];
     cheerUntil = Date.now() + CHEER_MS;

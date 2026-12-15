@@ -43,7 +43,7 @@ EVENTS = {
     "bonus": "l'enfant vient de valider une tâche bonus et gagne des étoiles",
     "undo": "une tâche vient d'être décochée (oups, pas grave)",
     "slot_start": "une routine commence maintenant",
-    "all_done": "l'enfant vient de finir toute sa routine : grande fête",
+    "party": "l'enfant vient de finir toute sa routine : grande fête",
 }
 PLACEHOLDERS = {"encourage": {"n", "routine"}, "all_done": {"routine"}, "ahead": {"n", "routine"},
                 "ready_ahead": {"routine"}, "success": {"routine"}, "pensive": {"n", "routine"},
@@ -218,8 +218,10 @@ class Voice:
         except (a.AuthenticationError, a.PermissionDeniedError, a.PaymentRequiredError) as e:
             return self._fail(now, f"clé refusée ou crédit épuisé ({e.status_code})", hours=6)
         except a.BadRequestError as e:
-            credit = "credit" in str(e.message).lower()
-            return self._fail(now, "crédit épuisé" if credit else f"requête refusée ({e.message})", hours=6)
+            if "credit" in str(e.message).lower():
+                return self._fail(now, "crédit épuisé", hours=6)
+            log.error("voice: request rejected: %s", e.message)       # a bug on our side: say it loud
+            return self._fail(now, "requête refusée (voir le journal)", hours=0.5)
         except a.RateLimitError:
             return self._fail(now, "trop de demandes", hours=0.5)
         except a.APIStatusError as e:

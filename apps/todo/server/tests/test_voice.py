@@ -83,6 +83,15 @@ class Voice(unittest.TestCase):
         self.assertIn("Léo", prompt)
         self.assertIn("Loulou, Petit dragon", prompt)
 
+    def test_situations_and_events_have_distinct_names(self):
+        required = voice._schema()["required"]
+        self.assertEqual(len(required), len(set(required)))
+
+    def test_a_rejected_request_retries_soon(self):
+        v, _ = fake_voice(self.db, error=FakeErrors.BadRequestError("Invalid JSON Schema"))
+        v.refresh(MORNING, v._wanted_key(MORNING))
+        self.assertLessEqual((v.retry_at - MORNING).total_seconds(), 3600)
+
     def test_lines_too_long_or_with_unknown_braces_are_dropped(self):
         kept = voice._clean("encourage", ["Go {n} !", "x" * 200, "Salut {prenom}", 42, "  Bravo   toi  "])
         self.assertEqual(kept, ["Go {n} !", "Bravo toi"])
