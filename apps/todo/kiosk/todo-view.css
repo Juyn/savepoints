@@ -320,3 +320,6 @@
 .sp-stage[data-mood="sleep"] .sp-aura { opacity: 0; }
 .sp-still { filter: hue-rotate(var(--hue-shift, 0deg)); }
 @media (prefers-reduced-motion: reduce) { .sp-aura { display: none; } }
+
+/* Hidden or under the night overlay: freeze every infinite CSS animation so the tablet's renderer rests. */
+.sp-root.sp-hidden *, .sp-root.sp-hidden *::before, .sp-root.sp-hidden *::after { animation-play-state: paused !important; }

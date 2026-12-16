@@ -8,6 +8,7 @@ const UNDO_MS = 4000;      // how long a done task waits for the second touch th
 const SETTLE_MS = 700;    // a touch right after a check is a double tap, not a wish to undo
 const STARS = ['', '★', '★★', '★★★'];
 const CUE_MS = 4000;      // a reaction asked while the mascot was still loading is played if it is ready by then
+const COLOUR_STEP_MS = 50; // ~20 updates/s is plenty for a hue that eases over seconds, and keeps the weak tablet's renderer free
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -100,6 +101,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   let cue = null;           // { kind, at }
 
   const mascotWanted = () => onScreen && !paused && !mascotBroken && !!state;
+  const colourWanted = () => onScreen && !paused;
 
   async function syncMascot() {
     if (!mascotWanted()) {
@@ -283,7 +285,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // sweeps through the whole wheel and a rainbow aura turns behind her. The happier, the wider, faster
   // and brighter: a little shimmer when encouraged and nearly done, more when content, full rainbow
   // in joy. A checked task, a bonus or a finished routine adds a burst that fades in a few seconds.
-  // Changes ease in and out over about two seconds, so nothing jumps.
+  // Changes ease in and out over about two seconds, so nothing jumps. The loop only runs while the view
+  // is visible and not paused (night overlay), and draws at most every COLOUR_STEP_MS.
   let joyLevel = 0;         // eased, 0..1
   let burst = 0;            // decays to 0
   let sweep = 0;            // phase of the colour sweep, radians
@@ -303,11 +306,17 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     stage.style.setProperty('--hue-shift', `${h - 174}deg`);   // her picture is drawn at hue 174
   }
   function colourLoop() {
-    if (colourFrame) return;
+    if (colourFrame || !colourWanted()) return;
     colourAt = performance.now();
     colourFrame = requestAnimationFrame(colourTick);
   }
   function colourTick(t) {
+    if (!colourWanted()) {                             // hidden or paused: stop drawing, resume where she was
+      colourFrame = 0;
+      stage.classList.remove('sp-rainbow');
+      return;
+    }
+    if (t - colourAt < COLOUR_STEP_MS) { colourFrame = requestAnimationFrame(colourTick); return; }
     const dt = Math.min(0.1, (t - colourAt) / 1000);
     colourAt = t;
     burst = Math.max(0, burst - dt / 4);
@@ -383,7 +392,12 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     else mascot.react(kind);                             // 'bonus' | 'undo' | 'slot-start'
   }
 
-  const seen = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; syncMascot(); });
+  const seen = new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    syncMascot();
+    colourLoop();
+    root.classList.toggle('sp-hidden', !colourWanted());
+  });
   seen.observe(stage);
 
   // A routine is complete when all its mandatory tasks are done, whether its time has come or not.
@@ -702,7 +716,12 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     // The kiosk's idle timer can ask where to go back: the todo while a slot runs.
     homePage: () => (activeSlot && state?.mood.mood === 'encourage' ? 'todo' : null),
     // The kiosk's night overlay hides everything: pause(true) while it is up, pause(false) after.
-    pause: (on) => { paused = !!on; syncMascot(); },
+    pause: (on) => {
+      paused = !!on;
+      syncMascot();
+      colourLoop();
+      root.classList.toggle('sp-hidden', !colourWanted());
+    },
     visit,                                               // visit('papillon'): calls a visitor now (tests)
     destroy: () => { clearInterval(timer); disarm(); seen.disconnect(); mascot?.dispose(); mascot = null; },
   };
