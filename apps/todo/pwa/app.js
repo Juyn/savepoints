@@ -351,7 +351,12 @@ async function settings() {
     api('/api/me/notify', 'PUT', { kinds: [...$app.querySelectorAll('input[name="notify"]:checked')].map((x) => x.value) });
   }));
   document.getElementById('bonus-access').addEventListener('change', async (e) => {
-    await api('/api/bonus-access', 'PUT', { access: e.target.checked ? 'after_routine' : 'free' });
+    try {
+      await api('/api/bonus-access', 'PUT', { access: e.target.checked ? 'after_routine' : 'free' });
+    } catch {
+      e.target.checked = !e.target.checked;   // api() already toasted the error
+      return;
+    }
     toast('Enregistré');
   });
   document.getElementById('pair-new').addEventListener('click', async () => {

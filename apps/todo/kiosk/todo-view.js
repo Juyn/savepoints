@@ -674,7 +674,12 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       const t = sheet.task;
       closeSheet();
       flying += t.effort;                 // keep the counter still until the stars land
-      return check(t.id).then(() => { flying -= t.effort; flyStars(t.effort); }, () => { flying -= t.effort; });
+      return check(t.id).then(() => { flying -= t.effort; flyStars(t.effort); }, async () => {
+        flying -= t.effort;
+        // rejected: the lock may have appeared after the last poll; show why
+        await refresh();
+        if (state.bonusLock) openSheet({ kind: 'locked' });
+      });
     }
     const step = e.target.closest('[data-step]');
     if (step) {

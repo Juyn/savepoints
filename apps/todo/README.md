@@ -23,6 +23,8 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
 - Bouton **Bonus** : un catalogue de petites missions à la maison (mettre la table, arroser les
   plantes…). Chaque bonus demande « As-tu bien fait … ? » avant de compter, et rapporte 1 à 3
   étoiles qui s'envolent dans la **cagnotte**, à échanger contre une récompense avec les parents.
+  Les bonus s'ouvrent une fois la routine en cours (ou la dernière terminée) faite ; sinon le
+  bouton affiche 🔒 et explique quelle routine il reste à finir et combien de tâches restent.
 
 **Pour les parents, sur le téléphone** (app web installable, sans compte ni mot de passe)
 - La journée en direct : ce qui est fait, ce qui reste, l'humeur de la mascotte ; cocher ou
@@ -33,6 +35,8 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
 - Retirer des étoiles de la cagnotte ou la vider.
 - Notifications au choix : créneau raté, créneau réussi, bonus fait, rappel avant la fin d'un
   créneau.
+- Interrupteur « Bonus seulement une fois la routine finie » : activé par défaut (y compris après
+  une mise à jour) ; le désactiver donne un accès libre aux bonus.
 - Nom et couleur de la mascotte.
 
 ## Comment c'est fait

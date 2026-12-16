@@ -209,13 +209,9 @@ class Pairing(Base):
         self.assertIsNone(store.device_for_key(self.db, key))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class BonusLock(Base):
-    def lock(self, hm, day=MONDAY):
-        return board(self.db, at(day, hm))["bonusLock"]
+    def lock(self, hm):
+        return board(self.db, at(MONDAY, hm))["bonusLock"]
 
     def check_all(self, slot, hm):
         for i in self.routine_ids(slot):
@@ -264,3 +260,7 @@ class BonusLock(Base):
         b = board(self.db, at(MONDAY, "07:20"))
         self.assertIsNone(b["bonusLock"])
         self.assertEqual(b["bonusAccess"], "free")
+
+
+if __name__ == "__main__":
+    unittest.main()
