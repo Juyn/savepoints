@@ -109,6 +109,7 @@ PUBLIC_ROUTES = [
     route("DELETE", r"/api/devices/(\d+)", "revoke_device"),
     route("POST", r"/api/pairing", "create_pairing"),
     route("PUT", r"/api/mascot", "set_mascot"),
+    route("PUT", r"/api/bonus-access", "set_bonus_access"),
     route("GET", r"/api/child", "child"),
     route("PUT", r"/api/child", "set_child"),
     route("GET", r"/api/voice", "voice"),
@@ -237,6 +238,12 @@ def make_handler(app: App, local: bool):
             self.json(board_mod.board(app.db))
 
         def r_check(self, task_id, query):
+            task = app.db.one("SELECT kind FROM tasks WHERE id = ? AND active = 1", (int(task_id),))
+            if task and task["kind"] == "bonus":
+                now = clock.now()
+                slots, _ = board_mod.build_day(app.db, now.date())
+                if board_mod.bonus_lock(slots, now, store.bonus_access(app.db)):
+                    raise store.Invalid("bonus locked: finish the routine first")
             res = store.check(app.db, int(task_id))
             if res.get("kind") == "bonus" and app.notifier:
                 app.notifier.bonus_done(res["title"])
@@ -328,6 +335,9 @@ def make_handler(app: App, local: bool):
 
         def r_create_pairing(self, query):
             self.json(app.new_pairing())
+
+        def r_set_bonus_access(self, query):
+            self.json(store.set_bonus_access(app.db, self.body()))
 
         def r_set_mascot(self, query):
             before = app.db.one("SELECT name FROM mascot WHERE id = 1")["name"]

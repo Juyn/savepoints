@@ -3,8 +3,11 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
+from savepoints_todo import store
 from savepoints_todo.api import App, serve
 from savepoints_todo.db import Database
 from savepoints_todo.seed import seed
@@ -94,6 +97,40 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((status, "title" in err["error"]), (400, True))
         status, devices, _ = call(self.P, "GET", "/api/devices", key=key)
         self.assertTrue(any(d["name"] == "Test" for d in devices))
+
+    # a Monday morning inside the seeded `matin` slot, whose routine is not done
+    MORNING = datetime(2026, 12, 14, 7, 20)
+
+    def bonus_id(self):
+        return self.db.one("SELECT id FROM tasks WHERE kind = 'bonus' AND active = 1 ORDER BY id")["id"]
+
+    def test_check_locked_bonus_refused(self):
+        before = store.stars(self.db)["balance"]
+        with mock.patch("savepoints_todo.clock.now", return_value=self.MORNING):
+            status, err, _ = call(self.L, "POST", f"/api/tasks/{self.bonus_id()}/check")
+        self.assertEqual(status, 400)
+        self.assertIn("bonus locked", err["error"])
+        self.assertEqual(store.stars(self.db)["balance"], before)
+
+    def test_check_bonus_when_free(self):
+        key = self.pair()
+        try:
+            status, res, _ = call(self.P, "PUT", "/api/bonus-access", {"access": "free"}, key=key)
+            self.assertEqual((status, res), (200, {"access": "free"}))
+            with mock.patch("savepoints_todo.clock.now", return_value=self.MORNING):
+                status, _, _ = call(self.L, "POST", f"/api/tasks/{self.bonus_id()}/check")
+            self.assertEqual(status, 200)
+        finally:
+            call(self.P, "PUT", "/api/bonus-access", {"access": "after_routine"}, key=key)
+
+    def test_bonus_access_invalid(self):
+        key = self.pair()
+        status, _, _ = call(self.P, "PUT", "/api/bonus-access", {"access": "never"}, key=key)
+        self.assertEqual(status, 400)
+
+    def test_bonus_access_requires_device(self):
+        status, _, _ = call(self.P, "PUT", "/api/bonus-access", {"access": "free"})
+        self.assertEqual(status, 401)
 
     def test_static_files(self):
         req = urllib.request.urlopen(self.L + "/vendor/qrcode.js", timeout=5)
