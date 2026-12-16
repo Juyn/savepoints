@@ -317,6 +317,8 @@ async function settings() {
           et sont envoyés à Claude (Anthropic) quand ses phrases sont écrites.</p>
         <button type="submit">Enregistrer</button>
       </form>
+      <label class="switch"><input type="checkbox" id="bonus-access" ${b.bonusAccess !== 'free' ? 'checked' : ''}> Bonus seulement une fois la routine finie</label>
+      <p class="muted">Sinon, les tâches bonus restent accessibles à tout moment.</p>
       <p class="muted" id="voice-status">${voiceText(voice)}</p>
     </section>
     <section class="card"><h2>La mascotte</h2>
@@ -348,6 +350,10 @@ async function settings() {
   $app.querySelectorAll('input[name="notify"]').forEach((i) => i.addEventListener('change', () => {
     api('/api/me/notify', 'PUT', { kinds: [...$app.querySelectorAll('input[name="notify"]:checked')].map((x) => x.value) });
   }));
+  document.getElementById('bonus-access').addEventListener('change', async (e) => {
+    await api('/api/bonus-access', 'PUT', { access: e.target.checked ? 'after_routine' : 'free' });
+    toast('Enregistré');
+  });
   document.getElementById('pair-new').addEventListener('click', async () => {
     const p = await api('/api/pairing', 'POST');
     const qr = window.qrcode(0, 'M');
