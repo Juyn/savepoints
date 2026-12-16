@@ -5,6 +5,89 @@
 
 const OUT = 'stroke="#3a2a33" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
 
+// ---- block world: pixel textures (8×8 "pixels" per block), drawn here, no game asset copied.
+function rng(seed) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+function tex(id, size, palette, seed, top = null) {
+  const r = rng(seed); const px = size / 8; let cells = '';
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    let pal = palette;
+    if (top && (y < 2 || (y === 2 && r() < 0.5))) pal = top;
+    cells += `<rect x="${x * px}" y="${y * px}" width="${px + 0.2}" height="${px + 0.2}" fill="${pal[Math.floor(r() * pal.length)]}"/>`;
+  }
+  return `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${cells}</pattern>`;
+}
+function ore(id, size, seed, color) {
+  const r = rng(seed); const px = size / 8; let cells = '';
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const stone = ['#8c8c8c', '#7a7a7a', '#9a9a9a', '#858585'];
+    const hit = ((x === 2 || x === 3) && (y === 2 || y === 3)) || ((x === 5 || x === 6) && (y === 4 || y === 5)) || (x === 2 && y === 6);
+    cells += `<rect x="${x * px}" y="${y * px}" width="${px + 0.2}" height="${px + 0.2}" fill="${hit ? color[Math.floor(r() * color.length)] : stone[Math.floor(r() * 4)]}"/>`;
+  }
+  return `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${cells}</pattern>`;
+}
+const B = 20; // block size in the 330×190 scene
+const blk = (x, y, fill, n = 1, m = 1) => `<rect x="${x}" y="${y}" width="${B * n}" height="${B * m}" fill="url(#${fill})"/>`;
+function blockWorld() {
+  const defs = [
+    tex('mc-grass', B, ['#7a5230', '#8a5d36', '#6b4628', '#93653c'], 3, ['#5fae3a', '#6cbf44', '#52a032', '#77c94e']),
+    tex('mc-dirt', B, ['#7a5230', '#8a5d36', '#6b4628', '#93653c'], 7),
+    tex('mc-stone', B, ['#8c8c8c', '#7a7a7a', '#9a9a9a', '#858585'], 11),
+    tex('mc-log', B, ['#6b4a2a', '#5a3d22', '#7a5532'], 13),
+    tex('mc-leaf', B, ['#3f8f2f', '#357d27', '#4aa338', '#2f6f22'], 17),
+    tex('mc-plank', B, ['#b8894f', '#a67a44', '#c49558'], 19),
+    ore('mc-diamond', B, 23, ['#5ef0e6', '#2fd4c9', '#bafcf6']),
+    ore('mc-gold', B, 29, ['#ffd94a', '#f2b62e']),
+    ore('mc-coal', B, 31, ['#2b2b2b', '#3a3a3a']),
+  ].join('');
+  // terrain: columns of [height in blocks]
+  const cols = [3, 3, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 3];
+  let ground = '';
+  cols.forEach((h, i) => {
+    const x = i * B; const top = 190 - h * B;
+    ground += blk(x, top, 'mc-grass');
+    ground += blk(x, top + B, 'mc-dirt');
+    for (let k = 2; k < h; k++) ground += blk(x, top + k * B, k === 2 && i % 5 === 3 ? 'mc-diamond' : k === 2 && i % 7 === 1 ? 'mc-gold' : k === 2 && i % 4 === 2 ? 'mc-coal' : 'mc-stone');
+  });
+  // a tree on column 1 and a little house on columns 9-11
+  const tTop = 190 - cols[1] * B;
+  const tree = blk(B, tTop - 3 * B, 'mc-log', 1, 3) + blk(0, tTop - 5 * B, 'mc-leaf', 3, 2) + blk(B, tTop - 6 * B, 'mc-leaf');
+  const hTop = 190 - 3 * B;
+  const house = blk(9 * B, hTop - 2 * B, 'mc-plank', 3, 2) + `<rect x="${10 * B + 4}" y="${hTop - B - 4}" width="${B - 8}" height="${B + 4}" fill="#4a3220"/>`
+    + `<path d="M${9 * B - 6} ${hTop - 2 * B} L${10.5 * B} ${hTop - 3.3 * B} L${12 * B + 6} ${hTop - 2 * B}Z" fill="url(#mc-log)"/>`;
+  const torch = `<rect x="${7 * B + 9}" y="${190 - 3 * B - 14}" width="4" height="14" fill="#7a5532"/><rect x="${7 * B + 8}" y="${190 - 3 * B - 19}" width="6" height="6" fill="#ffcc33"/>`;
+  const clouds = `<g fill="#ffffff" opacity=".95"><rect x="40" y="22" width="66" height="12"/><rect x="52" y="14" width="34" height="10"/><rect x="200" y="34" width="54" height="10"/><rect x="212" y="26" width="24" height="10"/></g>`;
+  const pick = `<g transform="translate(286 30) rotate(-20)"><rect x="-2" y="0" width="5" height="34" fill="#7a5532"/><rect x="-16" y="-4" width="34" height="7" fill="#5ef0e6" stroke="#1f7f78" stroke-width="1.5"/><rect x="-18" y="1" width="6" height="6" fill="#5ef0e6" stroke="#1f7f78" stroke-width="1.5"/><rect x="13" y="1" width="6" height="6" fill="#5ef0e6" stroke="#1f7f78" stroke-width="1.5"/></g>`;
+  return `<defs>${defs}</defs><rect width="330" height="190" fill="#8ec9ff"/><rect width="330" height="80" fill="#79bcff"/>
+    <rect x="258" y="14" width="26" height="26" fill="#fff6a8"/><rect x="262" y="18" width="18" height="18" fill="#fffbd6"/>${clouds}${pick}
+    <g shape-rendering="crispEdges">${tree}${house}${ground}${torch}</g>
+    <g fill="#5ef0e6" stroke="#1f7f78" stroke-width="1.5"><path d="M120 92 l6 -6 l6 6 l-6 8Z"/><path d="M196 104 l5 -5 l5 5 l-5 7Z"/></g>`;
+}
+
+// ---- pocket creatures route: tall grass, our own creatures and capture ball, a badge.
+function creatureRoute() {
+  const grass = (x, y, s = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 16 L4 0 L8 12 L12 -2 L16 12 L20 2 L24 16Z" fill="#3f9e3a" stroke="#1f5e22" stroke-width="2" stroke-linejoin="round"/>`;
+  let tall = '';
+  for (let i = 0; i < 7; i++) tall += grass(150 + (i % 4) * 22, 132 + Math.floor(i / 4) * 12, 1);
+  const eye = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="3.2" ry="4" fill="#1d1740"/><circle cx="${x + 1}" cy="${y - 1.5}" r="1.3" fill="#fff"/>`;
+  return `<defs><linearGradient id="g-poke" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc8ff"/><stop offset="1" stop-color="#d8f1ff"/></linearGradient></defs>
+    <rect width="330" height="190" fill="url(#g-poke)"/>
+    <ellipse cx="70" cy="34" rx="30" ry="10" fill="#fff"/><ellipse cx="92" cy="28" rx="20" ry="10" fill="#fff"/><ellipse cx="250" cy="24" rx="32" ry="10" fill="#fff"/>
+    <path d="M0 104 Q60 70 130 96 Q200 64 330 92 V190 H0Z" fill="#a6dd84" ${OUT}/>
+    <g ${OUT}><rect x="232" y="56" width="62" height="34" fill="#fff4e0"/><path d="M226 58 L263 36 L300 58Z" fill="#ff6b5c"/><rect x="256" y="70" width="14" height="20" fill="#7cc8ff"/>
+      <circle cx="263" cy="48" r="6" fill="#ffd84d"/></g>
+    <path d="M0 128 Q110 112 210 132 T330 124 V190 H0Z" fill="#7fcf5e" ${OUT}/>
+    <path d="M40 190 Q70 150 120 138 Q160 130 200 140" fill="none" stroke="#e8cf9a" stroke-width="16" stroke-linecap="round"/>
+    <g ${OUT}><rect x="196" y="98" width="5" height="30" fill="#a8743f"/><rect x="180" y="92" width="38" height="16" rx="3" fill="#d9a066"/></g>
+    <text x="199" y="104" font-size="9" font-weight="900" text-anchor="middle" fill="#5a3a1a" font-family="sans-serif">ROUTE 1</text>
+    ${tall}
+    <g ${OUT}><path d="M262 150 Q262 124 282 122 Q302 124 302 150Z" fill="#7fd36b"/><path d="M282 122 Q276 104 288 98 Q292 112 282 122Z" fill="#4fae5a"/><path d="M282 122 Q296 108 306 114 Q296 122 282 122Z" fill="#4fae5a"/></g>
+    ${eye(274, 136)}${eye(290, 136)}<path d="M279 144 q3 3 6 0" fill="none" stroke="#1d1740" stroke-width="2" stroke-linecap="round"/>
+    <g ${OUT}><path d="M226 178 Q226 156 244 156 Q262 156 256 178Z" fill="#6cc6ff"/><path d="M244 156 Q248 142 256 148 Q252 154 244 156Z" fill="#6cc6ff"/></g>
+    ${eye(238, 167)}${eye(250, 167)}
+    <g transform="translate(118 160)" ${OUT}><circle r="11" fill="#fff"/><path d="M-11 0 A11 11 0 0 1 11 0Z" fill="#3f7bff"/><path d="M-11 0 H11"/><circle r="4" fill="#ffd84d"/></g>
+    <g transform="translate(30 70)" ${OUT}><path d="M0 -12 L4 -4 L13 -3 L6 3 L8 12 L0 7 L-8 12 L-6 3 L-13 -3 L-4 -4Z" fill="#ffd84d"/></g>`;
+}
+
 const DRAWN = {
   dinos: {
     label: 'Dinosaures', emoji: '🦕', token: '🦴', tokenLabel: 'os', color: '#ffe2b8',
@@ -22,26 +105,12 @@ const DRAWN = {
       <circle cx="322" cy="82" r="2.5" fill="#3a2a33"/><path d="M270 150 v10 M290 150 v10 M310 150 v10"/><path d="M276 108 l6-8 l6 8 M292 104 l6-8 l6 8" fill="#ff7a4d"/></g>`,
   },
   minecraft: {
-    label: 'Minecraft', emoji: '⛏️', token: '🧱', tokenLabel: 'blocs', color: '#d9f3c9',
-    svg: `<defs><linearGradient id="g-cubes" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#d4f0ff"/></linearGradient></defs>
-      <rect width="330" height="190" fill="url(#g-cubes)"/><rect x="250" y="20" width="30" height="30" fill="#fff6b0"/>
-      <g stroke="#2b3a2b" stroke-width="2"><rect x="0" y="130" width="330" height="60" fill="#7a5132"/><rect x="0" y="122" width="330" height="14" fill="#6cc24a"/>
-      <rect x="30" y="66" width="48" height="56" fill="#3f8f3a"/><rect x="46" y="96" width="16" height="26" fill="#7a5132"/>
-      <rect x="230" y="94" width="28" height="28" fill="#c9c9c9"/><rect x="258" y="94" width="28" height="28" fill="#b0b0b0"/><rect x="244" y="66" width="28" height="28" fill="#d8d8d8"/>
-      <rect x="140" y="98" width="24" height="24" fill="#ffcf3d"/><rect x="164" y="98" width="24" height="24" fill="#ff6b6b"/>
-      <rect x="20" y="150" width="14" height="14" fill="#9aa0a6"/><rect x="290" y="160" width="14" height="14" fill="#5cc8ff"/></g>`,
+    label: 'Minecraft', emoji: '⛏️', token: '💎', tokenLabel: 'diamants', color: '#cfeeb8',
+    svg: blockWorld(),
   },
   pokemon: {
-    label: 'Pokémon', emoji: '⚡', token: '✨', tokenLabel: 'étincelles', color: '#e9e0ff',
-    svg: `<defs><linearGradient id="g-crea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6ff"/><stop offset="1" stop-color="#eaf7ff"/></linearGradient></defs>
-      <rect width="330" height="190" fill="url(#g-crea)"/>
-      <ellipse cx="60" cy="40" rx="34" ry="12" fill="#fff"/><ellipse cx="230" cy="30" rx="40" ry="13" fill="#fff"/>
-      <path d="M0 120 Q90 96 170 116 T330 108 V190 H0Z" fill="#9be07a" ${OUT}/>
-      <path d="M0 152 Q110 138 210 156 T330 148 V190 H0Z" fill="#7fcf5e"/>
-      <g ${OUT}><ellipse cx="250" cy="130" rx="46" ry="12" fill="#c98a4b"/><ellipse cx="236" cy="112" rx="14" ry="18" fill="#fff3d6"/><ellipse cx="262" cy="110" rx="14" ry="19" fill="#ffd1e8"/>
-      <path d="M228 106 l4 4 l4 -4 M256 104 l4 4 l4 -4" fill="none"/></g>
-      <g ${OUT}><circle cx="50" cy="124" r="13" fill="#ffd36b"/><circle cx="46" cy="122" r="2" fill="#3a2a33"/><circle cx="55" cy="122" r="2" fill="#3a2a33"/><path d="M40 112 l-4 -8 l8 4 M60 112 l4 -8 l-8 4" fill="#ffd36b"/></g>
-      <g fill="#ff8ab3"><circle cx="120" cy="150" r="4"/><circle cx="180" cy="160" r="4"/><circle cx="300" cy="166" r="4"/></g>`,
+    label: 'Pokémon', emoji: '⚡', token: '🏅', tokenLabel: 'badges', color: '#ffe6a8',
+    svg: creatureRoute(),
   },
   foot: {
     label: 'Foot', emoji: '⚽', token: '⚽', tokenLabel: 'buts', color: '#d6ecff',
