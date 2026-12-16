@@ -1,0 +1,3 @@
+# Surface Go: the touchscreen (ELAN9038) hangs when its LPSS I2C controller runtime-suspends.
+# Keep that controller awake (Sunrise Point-LP Serial IO I2C #1, 8086:9d61).
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x9d61", ATTR{power/control}="on"

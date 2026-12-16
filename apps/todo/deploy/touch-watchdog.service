@@ -1,0 +1,10 @@
+[Unit]
+Description=Savepoints · rebind the touchscreen when it stops answering
+
+[Service]
+ExecStart=/usr/bin/python3 /etc/savepoints/touch-watchdog.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

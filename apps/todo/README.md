@@ -177,6 +177,12 @@ Plusieurs valeurs sont propres à notre maison et sont à adapter : le nom de do
   tablette elle-même, il ne dit rien de son Wi-Fi. Vu sur une Surface Go : sa puce Wi-Fi (pilote
   ath10k) se fige tout en restant « connectée » pour le routeur. `deploy/wifi-watchdog.sh` relance
   le pilote. Vérifier depuis un autre appareil avec un `ping` de l'adresse de la tablette.
+- L'écran de la tablette ne réagit plus au toucher alors que Chromium tourne : la puce tactile
+  (ELAN9038, sur le bus i2c) arrête de répondre, l'écran paraît figé. Une règle udev
+  (`deploy/91-touch-i2c-awake.rules`) empêche le contrôleur I2C de se mettre en veille, et
+  `deploy/touch-watchdog.py` interroge la puce toutes les 30 s puis relance le pilote quand elle
+  ne répond pas. Vérifier avec `journalctl -u touch-watchdog` : une ligne au démarrage, puis
+  seulement les pannes et les relances.
 - La même erreur dans Brave seulement, alors que Chrome passe : Brave bloque un nom public qui
   pointe vers une adresse locale. Utiliser Chrome pour l'app des parents.
 - Le bouton d'appairage ne fait rien : la page vient peut-être de la copie hors ligne du

@@ -30,9 +30,18 @@ install -m 644 "$HERE/savepoints-todo.service" /etc/systemd/system/savepoints-to
 # Wi-Fi watchdog: the tablet's Wi-Fi chip (ath10k) can hang while still associated
 install -m 755 "$HERE/wifi-watchdog.sh" /etc/savepoints/wifi-watchdog.sh
 install -m 644 "$HERE/wifi-watchdog.service" "$HERE/wifi-watchdog.timer" /etc/systemd/system/
+# Touchscreen: the ELAN chip can stop answering. The udev rule keeps its I2C controller awake, the
+# watchdog rebinds the driver when the chip still stops answering.
+install -m 755 "$HERE/touch-watchdog.py" /etc/savepoints/touch-watchdog.py
+install -m 644 "$HERE/touch-watchdog.service" /etc/systemd/system/touch-watchdog.service
+install -m 644 "$HERE/91-touch-i2c-awake.rules" /etc/udev/rules.d/91-touch-i2c-awake.rules
+udevadm control --reload
+udevadm trigger --action=bind /sys/bus/pci/devices/0000:00:15.1 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable savepoints-todo.service
 systemctl enable --now wifi-watchdog.timer
+systemctl enable touch-watchdog.service
+systemctl restart touch-watchdog.service
 
 if [ ! -d "$LIVE" ]; then
   if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
