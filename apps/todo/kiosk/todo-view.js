@@ -392,13 +392,26 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     else mascot.react(kind);                             // 'bonus' | 'undo' | 'slot-start'
   }
 
-  const seen = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting;
+  // The kiosk hides pages with opacity, not by moving them out of the viewport, so intersection
+  // alone says "visible" on every page: inside a kiosk `.page`, the page must also be `active`.
+  const page = root.closest('.page');
+  let intersecting = true;
+  let applied;                                           // last onScreen acted on (undefined = never)
+  const updateOnScreen = () => {
+    onScreen = intersecting && (!page || page.classList.contains('active'));
+    if (onScreen === applied) return;
+    applied = onScreen;
     syncMascot();
     colourLoop();
     root.classList.toggle('sp-hidden', !colourWanted());
+  };
+  const seen = new IntersectionObserver(([entry]) => {
+    intersecting = entry.isIntersecting;
+    updateOnScreen();
   });
   seen.observe(stage);
+  const pageWatch = page ? new MutationObserver(updateOnScreen) : null;
+  pageWatch?.observe(page, { attributes: true, attributeFilter: ['class'] });
 
   // A routine is complete when all its mandatory tasks are done, whether its time has come or not.
   const routineOf = (id) => state.slots.find((s) => s.tasks.some((t) => t.id === id));
@@ -723,6 +736,6 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       root.classList.toggle('sp-hidden', !colourWanted());
     },
     visit,                                               // visit('papillon'): calls a visitor now (tests)
-    destroy: () => { clearInterval(timer); disarm(); seen.disconnect(); mascot?.dispose(); mascot = null; },
+    destroy: () => { clearInterval(timer); disarm(); seen.disconnect(); pageWatch?.disconnect(); mascot?.dispose(); mascot = null; },
   };
 }

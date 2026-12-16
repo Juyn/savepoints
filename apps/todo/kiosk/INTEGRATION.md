@@ -50,6 +50,9 @@ time while it exists, so tell the view when the overlay hides it: call `window.s
 where the overlay is shown and `window.spTodo?.pause(false)` where it is removed. (On another
 page of the kiosk the view notices by itself and stops the mascot.)
 
+Inside a `.page` section the view treats itself as hidden unless that section has the class `active`;
+the mascot and the colour animation only run then.
+
 ## 3. Check
 
 Reload the kiosk (`systemctl --user restart maison-kiosk` then restart cage, or reboot).
