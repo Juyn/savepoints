@@ -27,6 +27,7 @@ from .webpush import Vapid
 
 log = logging.getLogger("savepoints.api")
 MAX_BODY = 64 * 1024
+MAX_PHOTO_BODY = 8 * 1024 * 1024     # a homework photo, already downscaled by the browser
 
 
 class App:
@@ -34,11 +35,13 @@ class App:
 
     def __init__(self, db: Database, *, public_url: str, static_pwa: Path, static_kiosk: Path,
                  static_vendor: Path, kiosk_origins: list[str], vapid: Vapid | None, notifier: Notifier | None,
-                 voice=None):
+                 voice=None, missions=None, static_missions: Path | None = None):
         self.db = db
+        self.missions = missions
         self.voice = voice
         self.public_url = public_url.rstrip("/")
-        self.static = {"pwa": static_pwa, "kiosk": static_kiosk, "vendor": static_vendor}
+        self.static = {"pwa": static_pwa, "kiosk": static_kiosk, "vendor": static_vendor,
+                       "missions": static_missions or static_pwa.parent / "missions"}
         self.kiosk_origins = kiosk_origins
         self.vapid = vapid
         self.notifier = notifier
@@ -115,6 +118,19 @@ PUBLIC_ROUTES = [
     route("GET", r"/api/voice", "voice"),
     route("GET", r"/api/stars", "stars"),
     route("POST", r"/api/stars/spend", "spend_stars"),
+    route("GET", r"/api/missions/info", "missions_info"),
+    route("GET", r"/api/missions/profile", "missions_profile"),
+    route("PUT", r"/api/missions/profile", "set_missions_profile"),
+    route("GET", r"/api/missions/open", "missions_open"),
+    route("GET", r"/api/missions", "missions"),
+    route("POST", r"/api/missions", "create_mission"),
+    route("GET", r"/api/missions/(\d+)", "mission"),
+    route("PATCH", r"/api/missions/(\d+)/reading", "correct_mission"),
+    route("POST", r"/api/missions/(\d+)/build", "build_mission"),
+    route("PUT", r"/api/missions/(\d+)/progress", "mission_progress"),
+    route("POST", r"/api/missions/(\d+)/finish", "finish_mission"),
+    route("GET", r"/api/treasures", "treasures"),
+    route("DELETE", r"/api/treasures/(\d+)", "revoke_treasure"),
 ]
 OPEN_PUBLIC = {"pair", "vapid", "health"}
 
@@ -161,9 +177,9 @@ def make_handler(app: App, local: bool):
         def error(self, status: int, message: str):
             self.json({"error": message}, status)
 
-        def body(self) -> dict:
+        def body(self, limit: int = MAX_BODY) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > MAX_BODY:
+            if n > limit:
                 raise store.Invalid("body too large")
             if not n:
                 return {}
@@ -180,6 +196,13 @@ def make_handler(app: App, local: bool):
                 root, rel = app.static[parts[0]], parts[1]
             elif path.startswith("/vendor/"):
                 root, rel = app.static["vendor"], path[len("/vendor/"):]
+            elif path in ("/missions/pistache.js", "/missions/pistache.webp"):
+                # the mascot module and its still image live with the kiosk view: one copy of her
+                root, rel = app.static["kiosk"], "pistache.js" if path.endswith(".js") else "assets/pistache.webp"
+            elif path == "/missions":
+                return self._send(301, b"", "text/plain", {"Location": "/missions/"})
+            elif path.startswith("/missions/"):
+                root, rel = app.static["missions"], path[len("/missions/"):] or "index.html"
             else:
                 root, rel = app.static["pwa"], path.lstrip("/") or "index.html"
             target = (root / rel).resolve()
@@ -354,6 +377,59 @@ def make_handler(app: App, local: bool):
             if app.voice:
                 app.voice.profile_changed()
             self.json(out)
+
+        # -- homework missions
+
+        def _missions(self):
+            if not app.missions:
+                raise store.Invalid("missions are off")
+            return app.missions
+
+        def r_missions_info(self, query):
+            self.json(self._missions().info())
+
+        def r_missions_profile(self, query):
+            from . import missions as m
+            self.json(m.get_profile(app.db))
+
+        def r_set_missions_profile(self, query):
+            from . import missions as m
+            self.json(m.set_profile(app.db, self.body()))
+
+        def r_missions_open(self, query):
+            self.json(self._missions().open_drafts())
+
+        def r_missions(self, query):
+            from . import missions as m
+            self.json(m.list_missions(app.db))
+
+        def r_create_mission(self, query):
+            self.json(self._missions().create(self.body(MAX_PHOTO_BODY), self.device["id"]), 201)
+
+        def r_mission(self, mid, query):
+            from . import missions as m
+            self.json(m.get(app.db, int(mid)))
+
+        def r_correct_mission(self, mid, query):
+            self.json(self._missions().correct(int(mid), self.body()))
+
+        def r_build_mission(self, mid, query):
+            self.json(self._missions().build(int(mid), self.body()))
+
+        def r_mission_progress(self, mid, query):
+            self.json(self._missions().save_progress(int(mid), self.body().get("progress")))
+
+        def r_finish_mission(self, mid, query):
+            self.json(self._missions().finish(int(mid), self.body()))
+
+        def r_treasures(self, query):
+            from . import missions as m
+            self.json(m.treasures(app.db))
+
+        def r_revoke_treasure(self, tid, query):
+            from . import missions as m
+            m.revoke_treasure(app.db, int(tid))
+            self.json({"ok": True})
 
         def r_voice(self, query):
             self.json(app.voice.info() if app.voice else {"status": "off", "generatedAt": None})

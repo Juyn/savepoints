@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -89,6 +89,34 @@ CREATE TABLE IF NOT EXISTS star_spends (
 
 -- Small family settings (the child's first name and nicknames, the voice's line pool), JSON values.
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- Homework missions (missions.py). The homework photo is never stored: only what Claude read.
+CREATE TABLE IF NOT EXISTS missions (
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  status TEXT NOT NULL,            -- reading, read, building, ready, active, done, failed
+  source TEXT NOT NULL,            -- photo, text
+  world TEXT,
+  reading TEXT,                    -- JSON: what Claude understood, checked by an adult
+  mission TEXT,                    -- JSON: the trials
+  progress TEXT,                   -- JSON: saved by the browser while the child plays
+  report TEXT,                     -- JSON: for the parents
+  error TEXT,
+  created_by INTEGER
+);
+
+-- The child's vault: one treasure per finished mission. Parents can take one back (revoked_at).
+CREATE TABLE IF NOT EXISTS treasures (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER,
+  world TEXT NOT NULL,
+  name TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  reason TEXT,
+  earned_at TEXT NOT NULL,
+  revoked_at TEXT
+);
 
 CREATE TABLE IF NOT EXISTS mascot (
   id INTEGER PRIMARY KEY CHECK (id = 1),

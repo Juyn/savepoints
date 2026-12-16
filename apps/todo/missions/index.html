@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7b5cff">
+  <title>Missions · Savepoints</title>
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/missions/missions.css">
+</head>
+<body>
+  <header id="bar">
+    <a href="/missions/" class="brand">🧭 Missions</a>
+    <nav>
+      <button type="button" data-go="home">Nouvelle mission</button>
+      <button type="button" data-go="vault">🔒 Coffre-fort</button>
+    </nav>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <div id="pistache-park" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/missions/missions.js"></script>
+</body>
+</html>

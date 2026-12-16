@@ -22,6 +22,7 @@ from pathlib import Path
 from . import board as board_mod
 from .api import App, serve
 from .db import Database
+from .missions import Missions
 from .notifier import Notifier
 from .seed import seed
 from .voice import Voice
@@ -65,6 +66,7 @@ def cmd_serve(args) -> int:
         static_pwa=APP_ROOT / "pwa", static_kiosk=APP_ROOT / "kiosk", static_vendor=REPO_ROOT / "packages/web-vendor",
         kiosk_origins=[o.strip() for o in env("SAVEPOINTS_KIOSK_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080").split(",")],
         vapid=vapid, notifier=notifier, voice=voice,
+        missions=Missions(db), static_missions=APP_ROOT / "missions",
     )
     serve(app, "127.0.0.1", int(env("SAVEPOINTS_LOCAL_PORT", "8081")), local=True)
     cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
