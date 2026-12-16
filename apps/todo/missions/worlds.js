@@ -178,3 +178,55 @@ export function sceneSvg(world) {
   const w = WORLDS[world] || WORLDS.autre;
   return `<svg viewBox="0 0 330 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${w.svg}</svg>`;
 }
+
+// ---- Pistache's gear per universe: an SVG layer laid over the mascot (the 3D module is never edited).
+// head: 'hat' sits on top of the head, 'band' across the forehead, 'helmet' around the head; hand: held in her right paw.
+const L = 'stroke="#2a2340" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+const px = (cells, size, colors) => cells.map((row, y) => [...row].map((c, x) => (c === '.' ? '' : `<rect x="${x * size}" y="${y * size}" width="${size}" height="${size}" fill="${colors[c]}"/>`)).join('')).join('');
+const ball = (fill, seams) => `<circle cx="50" cy="50" r="30" fill="${fill}" ${L}/>${seams}`;
+export const GEAR = {
+  minecraft: {
+    head: ['hat', `<svg viewBox="0 0 100 60"><g shape-rendering="crispEdges" transform="translate(26 4)">${px([
+      'gggggggg', 'gGgggGgg', 'dgdGgdgd', 'dddddddd', 'dDdddDdd', 'ddDdddDd', 'dddDdddd'], 6.5, { g: '#6cbf44', G: '#52a032', d: '#8a5d36', D: '#6b4628' })}
+      <rect width="52" height="45.5" fill="none" stroke="#2a2340" stroke-width="2.5"/></g></svg>`],
+    hand: `<svg viewBox="0 0 100 100"><g shape-rendering="crispEdges">${px([
+      '...ccccc..', '..cCCCCCc.', '.....cbCc.', '....b.cCc.', '...b...cc.', '..b.......', '.b........', 'b.........'], 10, { c: '#2fd4c9', C: '#bafcf6', b: '#7a5532' })}</g></svg>`,
+  },
+  pokemon: {
+    head: ['hat', `<svg viewBox="0 0 100 60"><path d="M18 46 Q18 10 52 10 Q84 10 84 46Z" fill="#e8463c" ${L}/><path d="M18 46 Q50 38 84 46 L98 50 Q60 58 18 50Z" fill="#fff" ${L}/>
+      <path d="M38 30 Q51 14 64 30Z" fill="#fff" ${L}/><path d="M51 18 l3 6 l6 1 l-4 4 l1 6 l-6 -3 l-6 3 l1 -6 l-4 -4 l6 -1Z" fill="#ffd84d" stroke="#2a2340" stroke-width="1.5"/></svg>`],
+    hand: `<svg viewBox="0 0 100 100">${ball('#fff', `<path d="M20 50 A30 30 0 0 1 80 50Z" fill="#3f7bff" ${L}/><circle cx="50" cy="50" r="9" fill="#ffd84d" ${L}/>`)}</svg>`,
+  },
+  dinos: {
+    head: ['hat', `<svg viewBox="0 0 100 60"><ellipse cx="50" cy="48" rx="46" ry="8" fill="#d9b878" ${L}/><path d="M24 46 Q24 12 50 12 Q76 12 76 46Z" fill="#e8cd92" ${L}/><path d="M25 38 H75" stroke="#8a5d36" stroke-width="6"/></svg>`],
+    hand: `<svg viewBox="0 0 100 100"><g ${L} fill="#fff6e6"><path d="M30 70 L66 34" stroke-width="14" stroke="#2a2340"/><path d="M30 70 L66 34" stroke-width="9" stroke="#fff6e6"/>
+      <circle cx="24" cy="70" r="8"/><circle cx="30" cy="78" r="8"/><circle cx="66" cy="26" r="8"/><circle cx="74" cy="34" r="8"/></g></svg>`,
+  },
+  foot: {
+    head: ['band', `<svg viewBox="0 0 100 24"><path d="M4 8 Q50 -2 96 8 L96 18 Q50 8 4 18Z" fill="#3f7bff" ${L}/><path d="M4 13 Q50 3 96 13" stroke="#fff" stroke-width="3" fill="none"/></svg>`],
+    hand: `<svg viewBox="0 0 100 100">${ball('#fff', `<path d="M50 38 l10 7 l-4 12 h-12 l-4 -12Z" fill="#2a2340"/><path d="M50 38 V22 M60 45 L76 40 M56 57 L64 72 M44 57 L36 72 M40 45 L24 40" stroke="#2a2340" stroke-width="2.5"/>`)}</svg>`,
+  },
+  basket: {
+    head: ['band', `<svg viewBox="0 0 100 24"><path d="M4 8 Q50 -2 96 8 L96 18 Q50 8 4 18Z" fill="#ff8a1f" ${L}/></svg>`],
+    hand: `<svg viewBox="0 0 100 100">${ball('#f08a24', `<path d="M20 50 H80 M50 20 V80 M28 28 Q44 50 28 72 M72 28 Q56 50 72 72" fill="none" stroke="#2a2340" stroke-width="2.5"/>`)}</svg>`,
+  },
+  animaux: {
+    head: ['hat', `<svg viewBox="0 0 100 60"><ellipse cx="50" cy="47" rx="47" ry="9" fill="#6f9a3a" ${L}/><path d="M26 45 Q28 14 50 14 Q72 14 74 45Z" fill="#86b34a" ${L}/><path d="M27 37 Q50 31 73 37" stroke="#4a6b22" stroke-width="5" fill="none"/></svg>`],
+    hand: `<svg viewBox="0 0 100 100"><path d="M30 76 L48 56" stroke="#7a5532" stroke-width="10" stroke-linecap="round"/><circle cx="60" cy="42" r="20" fill="#d8f3ff" fill-opacity=".85" ${L}/><path d="M52 34 q6 -5 12 0" stroke="#fff" stroke-width="3" fill="none"/></svg>`,
+  },
+  licornes: {
+    head: ['hat', `<svg viewBox="0 0 100 60"><path d="M42 58 L52 2 L62 58Z" fill="#ffe27a" ${L}/><path d="M45 44 L60 38 M47 30 L58 25 M49 17 L56 13" stroke="#e8a92e" stroke-width="3"/>
+      <circle cx="30" cy="52" r="7" fill="#ff9fd1" ${L}/><circle cx="74" cy="52" r="7" fill="#b9a3ff" ${L}/></svg>`],
+    hand: `<svg viewBox="0 0 100 100"><path d="M28 80 L58 46" stroke="#ff9fd1" stroke-width="8" stroke-linecap="round"/><path d="M64 18 l6 12 l13 2 l-9 9 l2 13 l-12 -6 l-12 6 l2 -13 l-9 -9 l13 -2Z" fill="#ffd84d" ${L}/></svg>`,
+  },
+  espace: {
+    head: ['helmet', `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#cfeaff" fill-opacity=".28" stroke="#e8f4ff" stroke-width="4"/>
+      <circle cx="50" cy="50" r="46" fill="none" stroke="#2a2340" stroke-width="2" opacity=".5"/><path d="M22 30 Q30 16 46 12" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".85"/>
+      <path d="M50 4 V-8" stroke="#2a2340" stroke-width="3"/><circle cx="50" cy="-10" r="4" fill="#ff6b5c"/></svg>`],
+    hand: `<svg viewBox="0 0 100 100"><path d="M34 84 V22" stroke="#9aa0a6" stroke-width="5" stroke-linecap="round"/><path d="M36 22 H76 L68 34 L76 46 H36Z" fill="#7b5cff" ${L}/><path d="M52 28 l2 5 l5 0 l-4 3 l2 5 l-5 -3 l-5 3 l2 -5 l-4 -3 l5 0Z" fill="#ffd84d"/></svg>`,
+  },
+  autre: {
+    head: ['hat', `<svg viewBox="0 0 100 60"><path d="M26 54 L22 18 L38 34 L50 10 L62 34 L78 18 L74 54Z" fill="#ffd84d" ${L}/><circle cx="50" cy="44" r="5" fill="#ff6b9a" ${L}/><circle cx="34" cy="46" r="3.5" fill="#6cc6ff"/><circle cx="66" cy="46" r="3.5" fill="#7fd36b"/></svg>`],
+    hand: `<svg viewBox="0 0 100 100"><circle cx="54" cy="46" r="24" fill="#fff4d6" ${L}/><path d="M54 28 L60 46 L54 64 L48 46Z" fill="#e8463c" ${L}/><circle cx="54" cy="46" r="3" fill="#2a2340"/></svg>`,
+  },
+};

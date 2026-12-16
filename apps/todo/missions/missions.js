@@ -1,6 +1,6 @@
 // Savepoints · homework missions. Plain ES modules, no build. Laptop first, works on a phone or tablet.
 // The device key is the one of the parents' app (same origin): pair this computer like a phone.
-import { WORLDS, sceneSvg } from './worlds.js';
+import { WORLDS, GEAR, sceneSvg } from './worlds.js';
 
 const KEY = 'savepoints.key';
 const $app = document.getElementById('app');
@@ -67,14 +67,34 @@ function pistache(slot, mood = 'neutral') {
     }
   }
   slot.append(mascot.host);
+  dress(S.mission?.world || S.world);
   mood3d(mood);
+}
+
+// The universe's gear, laid over Pistache (hat or headband or helmet + something in her paw).
+function dress(world) {
+  const g = GEAR[world];
+  let layer = mascot.host.querySelector('.gear');
+  if (!g) { layer?.remove(); return; }
+  if (layer?.dataset.world === world) return;
+  layer?.remove();
+  layer = document.createElement('div');
+  layer.className = 'gear'; layer.dataset.world = world;
+  layer.innerHTML = `<div class="${g.head[0]}">${g.head[1]}</div><div class="hand">${g.hand}</div>`;
+  mascot.host.append(layer);
 }
 
 function mood3d(mood, energy = 0.6) {
   mascot.mood = mood;
   try { mascot.made?.setMood(mood, energy); } catch (_) { /* still image */ }
 }
-function cheer(big = false) { try { mascot.made?.celebrate(big); } catch (_) { /* still image */ } }
+function cheer(big = false) {
+  try { mascot.made?.celebrate(big); } catch (_) { /* still image */ }
+  // she jumps: the gear cannot follow the 3D body, so it fades out during the jump
+  if (!mascot.made || !mascot.host) return;
+  mascot.host.classList.add('jumping');
+  clearTimeout(cheer.t); cheer.t = setTimeout(() => mascot.host?.classList.remove('jumping'), big ? 2200 : 1300);
+}
 
 function scene(world, { chip = '', tokens = null, height = 300 } = {}) {
   const w = WORLDS[world] || WORLDS.autre;
