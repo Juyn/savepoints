@@ -132,6 +132,7 @@
   font: inherit; font-size: 32px; font-weight: 800; box-shadow: 0 6px 0 #c2591a; cursor: pointer;
 }
 .sp-bonus-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c2591a; }
+.sp-bonus-btn.sp-locked { filter: grayscale(.8); opacity: .75; }
 
 /* ------------------------------------------------------------ sheets */
 .sp-sheet, .sp-pairing {

@@ -64,7 +64,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const stage = $('.sp-stage');
   let state = null;
   let activeSlot = null;
-  let sheet = null; // { kind: 'bonus' } | { kind: 'confirm', task } | { kind: 'steps', task, done:Set }
+  let sheet = null; // { kind: 'bonus' } | { kind: 'locked' } | { kind: 'confirm', task } | { kind: 'steps', task, done:Set }
   let flying = 0;   // stars on their way to the jar: the counter catches up as each one lands
 
   // ------------------------------------------------------------ data
@@ -513,7 +513,22 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     $('.sp-day').innerHTML = b.dayTasks.length
       ? `<h3 class="sp-subtitle">Dans la journée</h3><ul class="sp-tasks sp-small">${b.dayTasks.map(taskItem).join('')}</ul>`
       : '';
-    if (sheet?.kind === 'bonus') renderBonus();
+    const lockBtn = $('.sp-bonus-btn');
+    lockBtn.classList.toggle('sp-locked', !!b.bonusLock);
+    lockBtn.innerHTML = `<span>${b.bonusLock ? '🔒' : '✨'}</span> Bonus`;
+    syncSheet();
+  }
+
+  // A bonus sheet (catalog or confirmation of a catalog task) turns into the lock notice when the lock
+  // appears, and the notice turns back into the catalog when it falls. Routine-task sheets are left alone.
+  function syncSheet() {
+    if (!sheet) return;
+    const isBonusSheet = sheet.kind === 'bonus'
+      || (sheet.kind === 'confirm' && state.bonusCatalog.some((t) => t.id === sheet.task?.id));
+    if (state.bonusLock && isBonusSheet) openSheet({ kind: 'locked' });
+    else if (!state.bonusLock && sheet.kind === 'locked') openSheet({ kind: 'bonus' });
+    else if (sheet.kind === 'bonus') renderBonus();
+    else if (sheet.kind === 'locked') renderLocked();
   }
 
   // The next routine can be done ahead of its time: its tasks are never locked.
@@ -541,6 +556,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     const el = $('.sp-sheet');
     el.hidden = false;
     if (s.kind === 'bonus') renderBonus();
+    else if (s.kind === 'locked') renderLocked();
     else if (s.kind === 'confirm') renderConfirm();
     else renderSteps();
   }
@@ -567,6 +583,17 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
             ${done.get(t.id) ? `<span class="sp-badge">✓ ${done.get(t.id)}</span>` : ''}
           </button>`).join('')}
         </div>
+      </div>`;
+  }
+
+  function renderLocked() {
+    const { label, remaining } = state.bonusLock;
+    $('.sp-sheet').innerHTML = `
+      <div class="sp-sheet-box">
+        <header class="sp-head"><h2 class="sp-title">🔒 Les bonus attendent</h2>
+          <button type="button" class="sp-close" aria-label="Fermer">✕</button></header>
+        <p class="sp-hint">Les bonus s'ouvrent quand ta routine « ${esc(label)} » est finie.
+          Encore <b>${remaining} tâche${remaining > 1 ? 's' : ''}</b> !</p>
       </div>`;
   }
 
@@ -638,11 +665,11 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     }
     const close = e.target.closest('.sp-close');
     if (close || e.target.classList.contains('sp-sheet')) return closeSheet();
-    if (e.target.closest('.sp-bonus-btn')) return openSheet({ kind: 'bonus' });
+    if (e.target.closest('.sp-bonus-btn')) return openSheet({ kind: state.bonusLock ? 'locked' : 'bonus' });
 
     const bonus = e.target.closest('[data-bonus]');
     if (bonus) return openSheet({ kind: 'confirm', task: findTask(Number(bonus.dataset.bonus)) });
-    if (e.target.closest('.sp-no')) return openSheet({ kind: 'bonus' });
+    if (e.target.closest('.sp-no')) return openSheet({ kind: state.bonusLock ? 'locked' : 'bonus' });
     if (e.target.closest('.sp-yes')) {
       const t = sheet.task;
       closeSheet();
