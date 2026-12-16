@@ -248,6 +248,19 @@ def compute_mood(now: datetime, slots: list[Slot], day_tasks: list[Task], bonuse
             "slot": slot_key, "celebrate": celebrate, "bonusPoints": points}
 
 
+def bonus_lock(slots: list[Slot], now: datetime, access: str) -> dict | None:
+    """None when bonus tasks are open, else the routine to finish first. The routine that counts is the
+    running slot, otherwise the last one that ended; only its mandatory tasks matter."""
+    if access != "after_routine":
+        return None
+    active = [s for s in slots if s.status(now) == "active"]
+    ended = [s for s in slots if s.status(now) == "ended"]
+    current = active[0] if active else max(ended, key=lambda s: s.end) if ended else None
+    if current is None or current.missed == 0:
+        return None
+    return {"slot": current.key, "label": current.label, "remaining": current.missed}
+
+
 def board(db: Database, now: datetime | None = None) -> dict:
     now = now or clock.now()
     day = now.date()
@@ -266,6 +279,7 @@ def board(db: Database, now: datetime | None = None) -> dict:
          "steps": json.loads(r["steps"]) if r["steps"] else None}
         for r in db.query("SELECT * FROM tasks WHERE kind = 'bonus' AND active = 1 ORDER BY position, id")
     ]
+    access = store.bonus_access(db)
     return {
         "now": now.isoformat(timespec="seconds"),
         "day": day.isoformat(),
@@ -273,6 +287,8 @@ def board(db: Database, now: datetime | None = None) -> dict:
         "dayTasks": [t.as_dict() for t in day_tasks],
         "bonusDone": bonuses,
         "bonusCatalog": catalog,
+        "bonusAccess": access,
+        "bonusLock": bonus_lock(slots, now, access),
         "mood": mood,
         "moment": voice.moment_of(now),
         "cheers": voice.cheers(db),

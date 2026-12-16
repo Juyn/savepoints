@@ -332,6 +332,15 @@ def auto_hue(db: Database) -> bool:
     return bool(get_setting(db, "mascot_auto_hue", True))
 
 
+BONUS_ACCESS = ("after_routine", "free")
+
+
+def bonus_access(db: Database) -> str:
+    """When the child may take bonus tasks: only once the routine that counts is done (default), or always."""
+    v = get_setting(db, "bonus_access", "after_routine")
+    return v if v in BONUS_ACCESS else "after_routine"
+
+
 def hourly_hue(at: datetime) -> int:
     """A surprise colour for this hour, the same all hour long and on every screen. Hours step around
     the colour wheel by the golden angle (137.5°) plus a random nudge of up to ±30°, so the colour

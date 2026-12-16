@@ -211,3 +211,56 @@ class Pairing(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BonusLock(Base):
+    def lock(self, hm, day=MONDAY):
+        return board(self.db, at(day, hm))["bonusLock"]
+
+    def check_all(self, slot, hm):
+        for i in self.routine_ids(slot):
+            store.check(self.db, i, now=at(MONDAY, hm))
+
+    def mandatory_count(self, slot):
+        return self.db.one("SELECT COUNT(*) AS n FROM tasks WHERE kind='routine' AND slot_key=? AND mandatory=1",
+                           (slot,))["n"]
+
+    def test_before_first_slot_open(self):
+        self.assertIsNone(self.lock("06:30"))
+
+    def test_active_slot_unfinished_locks(self):
+        b = board(self.db, at(MONDAY, "07:20"))
+        label = self.db.one("SELECT label FROM slots WHERE key='matin' LIMIT 1")["label"]
+        self.assertEqual(b["bonusLock"], {"slot": "matin", "label": label,
+                                          "remaining": self.mandatory_count("matin")})
+        self.assertEqual(b["bonusAccess"], "after_routine")
+
+    def test_active_slot_done_opens(self):
+        self.check_all("matin", "07:10")
+        self.assertIsNone(self.lock("07:20"))
+
+    def test_between_slots_uses_last_ended(self):
+        # 08:30 is inside the gap between "matin" (ends 08:15) and "ecole" (starts 16:30)
+        self.assertEqual(self.lock("08:30")["slot"], "matin")
+        self.check_all("matin", "07:10")
+        self.assertIsNone(self.lock("08:30"))
+
+    def test_uncheck_relocks(self):
+        self.check_all("matin", "07:10")
+        store.uncheck(self.db, self.routine_ids("matin")[0], now=at(MONDAY, "07:15"))
+        self.assertEqual(self.lock("07:20")["remaining"], 1)
+
+    def test_next_slot_relocks(self):
+        self.check_all("matin", "07:10")
+        self.assertIsNone(self.lock("16:00"))
+        self.assertEqual(self.lock("16:30")["slot"], "ecole")
+
+    def test_slot_without_mandatory_is_done(self):
+        self.db.execute("UPDATE tasks SET mandatory=0 WHERE kind='routine' AND slot_key='matin'")
+        self.assertIsNone(self.lock("07:20"))
+
+    def test_free_never_locks(self):
+        store.set_setting(self.db, "bonus_access", "free")
+        b = board(self.db, at(MONDAY, "07:20"))
+        self.assertIsNone(b["bonusLock"])
+        self.assertEqual(b["bonusAccess"], "free")
