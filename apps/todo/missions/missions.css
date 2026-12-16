@@ -45,7 +45,7 @@ h2 { font-size: 19px; margin: 0; }
 .drop.over { background: #ece6ff; }
 textarea, input[type=text] { width: 100%; font: inherit; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
 textarea { min-height: 90px; resize: vertical; }
-.worlds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.worlds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .tile { border-radius: 16px; padding: 10px 40px 10px 10px; font-weight: 800; display: flex; flex-direction: column; justify-content: flex-end; border: 3px solid transparent; min-height: 86px; position: relative; text-align: left; }
 .tile .e { font-size: 26px; position: absolute; right: 8px; top: 6px; }
 .tile.sel { border-color: var(--ink); }
@@ -80,8 +80,6 @@ textarea { min-height: 90px; resize: vertical; }
 .ring.big { width: 170px; height: 170px; }
 .ring.big > div { width: 134px; height: 134px; font-size: 34px; }
 .question { font-size: 21px; font-weight: 900; text-align: center; padding: 18px 14px; background: #fff; }
-.demo { font-size: 17px; font-weight: 800; line-height: 1.9; }
-.end { background: #fff3c9; border-radius: 4px; padding: 0 2px; color: #8a5b00; }
 .hint { padding: 8px 10px; border-radius: 10px; background: #fff; margin-top: 6px; font-weight: 700; font-size: 14px; color: #9a93b8; border: 0; text-align: left; width: 100%; }
 .hint.on { color: var(--ink); outline: 2px solid #b9a9ff; }
 .answer-form { display: flex; gap: 8px; }
@@ -113,6 +111,60 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 3px; border
 .tasklist { margin: 0; padding: 0; list-style: none; }
 .tasklist li { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-weight: 700; }
 .kind { font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 8px; background: #eee; color: #555; white-space: nowrap; }
+
+/* the lesson */
+mark { background: #ffe58a; color: #6b4300; border-radius: 4px; padding: 0 1px; font-weight: 900; }
+.lesson .rule { font-size: 18px; font-weight: 800; line-height: 1.5; }
+.ltable { border-collapse: separate; border-spacing: 0; margin-top: 10px; font-size: 19px; font-weight: 700; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ltable td { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.ltable tr:nth-child(odd) td { background: #faf8f3; }
+.ltable tr:last-child td { border-bottom: 0; }
+.ltable td:first-child { color: var(--mut); }
+.steps { margin: 4px 0 0; padding-left: 26px; font-size: 16px; font-weight: 700; }
+.steps li { padding: 4px 0; animation: rise .35s ease-out; }
+.tip { margin-top: 10px; background: #fff8e0; border: 2px dashed var(--sun); border-radius: 12px; padding: 8px 12px; font-weight: 700; }
+.sheet.wide { width: min(640px, 100%); max-height: 90vh; overflow: auto; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+/* questions: track, choices, verdicts */
+.track { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pill { min-width: 34px; height: 34px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; font-weight: 900; background: #ece9f3; color: var(--mut); padding: 0 8px; }
+.pill i { font-style: normal; font-size: 10px; color: #d23c2e; }
+.pill.ok { background: #19b8a6; color: #fff; }
+.pill.help { background: #ffc83d; color: #4a3200; }
+.pill.cur { background: #fff; outline: 3px solid var(--vio); color: var(--vio); }
+.track .score { margin-left: auto; font-size: 16px; display: flex; gap: 10px; }
+.score .g { color: var(--teal2); } .score .r { color: #d23c2e; }
+.question .qn { font-size: 12px; font-weight: 800; color: var(--mut); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.choice { border: 3px solid var(--line); background: #fff; border-radius: 16px; padding: 14px; font-size: 20px; font-weight: 900; color: var(--ink); }
+.choice:hover:not(:disabled) { border-color: var(--vio); }
+.choice.bad { border-color: #f2a69c; background: #ffe9e6; color: #b3261e; text-decoration: line-through; opacity: 1; }
+.choice.good { border-color: var(--teal); background: #dcf6f2; color: var(--teal2); opacity: 1; }
+.verdict { border-radius: 16px; padding: 14px 16px; font-weight: 700; display: flex; flex-direction: column; gap: 6px; animation: rise .25s ease-out; }
+.verdict .big { font-size: 24px; font-weight: 900; }
+.verdict.ok { background: #dcf6f2; border: 3px solid var(--teal); color: #0b5f56; }
+.verdict.no { background: #ffe9e6; border: 3px solid #f08a7d; color: #9b2218; }
+.verdict.info { background: #f1eefc; border: 3px solid #b9a9ff; color: #3e2f99; }
+.verdict s { color: #b3261e; }
+.verdict .why { background: rgba(255,255,255,.7); border-radius: 10px; padding: 8px 10px; color: var(--ink); }
+.shake { animation: shake .45s; border-color: #f08a7d; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+/* end of a trial */
+.scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sb { border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; }
+.sb b { font-size: 30px; font-weight: 900; line-height: 1.1; }
+.sb span { font-size: 13px; font-weight: 700; }
+.sb.ok { background: #dcf6f2; color: #0b5f56; } .sb.first { background: #fff3c9; color: #6b4300; } .sb.err { background: #ffe9e6; color: #9b2218; }
+.recap { list-style: none; margin: 0; padding: 0; }
+.recap li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.recap li:last-child { border-bottom: 0; }
+.recap .mk { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 900; flex: none; background: var(--teal); }
+.recap li.help .mk { background: var(--sun); color: #4a3200; }
+.recap .q { flex: 1; font-weight: 700; }
+.recap .q small { display: block; color: var(--mut); font-weight: 700; }
+.learnt { background: #ede8ff; border-color: #c9bcff; font-size: 17px; }
 
 @media (max-width: 960px) {
   .cols.two, .cols.camp, .cols.trial, .vault-page .cols { grid-template-columns: 1fr; }

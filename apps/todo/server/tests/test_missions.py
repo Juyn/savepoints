@@ -49,15 +49,19 @@ class Missions(unittest.TestCase):
     def test_full_flow_gives_a_treasure(self):
         m = self.play()
         self.assertEqual(len(m["mission"]["trials"]), 3)
-        self.assertEqual(m["mission"]["trials"][0]["items"][0]["answerMode"], "say")
+        self.assertEqual(m["mission"]["trials"][0]["items"][0]["answerMode"], "choose")
+        first = m["mission"]["trials"][0]
+        self.assertIn("-ons", first["items"][0]["choices"])
+        self.assertTrue(first["lesson"]["table"] and first["lesson"]["steps"] and first["takeaway"])
+        self.assertTrue(first["items"][0]["explain"])
         self.svc.save_progress(m["id"], {"trial": 1, "items": {"1.1": {"hints": 2, "tries": 1, "done": True}}})
         done = self.svc.finish(m["id"], {"helped": ["les indices"]})
         self.assertEqual(done["status"], "done")
         self.assertEqual(done["report"]["hints"], 2)
-        self.assertEqual(done["report"]["hardest"], "nous jou…")
+        self.assertEqual(done["report"]["hardest"], "Pistache a écrit « vous jouer ». Quelle est la bonne forme ?")
         t = missions.treasures(self.db)
         self.assertEqual(len(t["items"]), 1)
-        self.assertEqual(t["items"][0]["name"], "Bébé Tricé cristal")
+        self.assertEqual(t["items"][0]["name"], "Cristal des verbes")
         self.assertEqual(next(w for w in t["worlds"] if w["key"] == "dinos")["count"], 1)
         missions.revoke_treasure(self.db, t["items"][0]["id"])
         self.assertEqual(missions.treasures(self.db)["items"], [])
@@ -92,6 +96,8 @@ class Missions(unittest.TestCase):
         with self.assertRaises(store.Invalid):
             self.svc.build(m["id"], {"world": "pirates"})
         with self.assertRaises(store.Invalid):
+            self.svc.build(m["id"], {"world": "autre"})          # another universe needs its name
+        with self.assertRaises(store.Invalid):
             missions.set_profile(self.db, {"grade": "6e"})
 
     def test_unavailable_claude_fails_softly(self):
@@ -99,6 +105,13 @@ class Missions(unittest.TestCase):
         m = self.svc.create({"text": "x"}, None, wait=True)
         self.assertEqual(m["status"], "failed")
         self.assertIn("ANTHROPIC_API_KEY", m["error"])
+
+    def test_other_universe_keeps_its_name(self):
+        m = self.svc.create({"text": "x"}, None, wait=True)
+        m = self.svc.build(m["id"], {"world": "autre", "worldName": "  Les   pirates "}, wait=True)
+        self.assertEqual(m["world"], "autre")
+        self.assertEqual(m["mission"]["worldName"], "Les pirates")
+        self.assertIn("Les pirates", missions.build_prompt(self.db, m["reading"], "autre", "ok", "Les pirates")[0])
 
     def test_unreadable_homework(self):
         self.claude.reading = {**missions.fake_reading(None), "ok": False, "problem": "Photo floue.", "tasks": []}
@@ -111,11 +124,15 @@ class Missions(unittest.TestCase):
         raw = missions.fake_mission()
         raw["trials"][0]["items"][0]["hints"] = ["un seul"]
         raw["trials"][0]["items"][1]["answer_mode"] = "chanter"
+        raw["trials"][0]["items"][0]["choices"] = ["-ez", "-ent"]   # QCM without its answer
+        raw["trials"][0]["lesson"] = "pas un objet"
         raw["trials"][1]["items"] = []
         out = missions.clean_mission(raw, 3)
         self.assertEqual(len(out["trials"]), 2)
         self.assertEqual(len(out["trials"][0]["items"][0]["hints"]), 3)
         self.assertEqual(out["trials"][0]["items"][1]["answerMode"], "say")
+        self.assertEqual(out["trials"][0]["items"][0]["answerMode"], "type")
+        self.assertEqual(out["trials"][0]["lesson"], {"rule": "", "table": [], "steps": [], "tip": ""})
         with self.assertRaises(missions.Unavailable):
             missions.clean_mission({"trials": []}, 3)
 
@@ -160,7 +177,7 @@ class MissionsApi(unittest.TestCase):
         self.assertEqual(st, 200)
         drafts = call(self.base, "GET", "/api/missions/open", key=self.key)[1]
         self.assertTrue(any(d["id"] == m["id"] for d in drafts))
-        self.assertEqual(call(self.base, "GET", "/api/missions/info", key=self.key)[1]["worlds"][0]["key"], "dinos")
+        self.assertEqual(call(self.base, "GET", "/api/missions/info", key=self.key)[1]["worlds"][0]["key"], "minecraft")
 
     def test_static_pages(self):
         import urllib.request

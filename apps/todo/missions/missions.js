@@ -13,7 +13,7 @@ const S = {
   child: '', mascot: { name: 'Pistache', hue: 174 }, profile: null,
   mission: null, world: null, poll: null, view: 'home',
   // while playing
-  p: null, timer: null, feedback: null, reveal: null,
+  p: null, timer: null, result: null, miss: null, reveal: null, steps: null, worldName: '',
 };
 
 // ------------------------------------------------------------------ helpers
@@ -38,8 +38,6 @@ async function api(path, method = 'GET', body) {
 
 // Claude writes {enfant} where the first name goes: it never sees the name.
 const say = (s) => esc(String(s ?? '').replaceAll('{enfant}', S.child || 'toi'));
-// "chant-ons" -> chant<span class=end>ons</span>
-const demoLine = (s) => say(s).replace(/(\S+)-(\S+)/g, '$1<span class="end">$2</span>');
 const norm = (s) => String(s ?? '').normalize('NFC').toLowerCase().replace(/[’']/g, "'")
   .replace(/^[\s.,;:!?«»"-]+|[\s.,;:!?«»"]+$/g, '').replace(/\s+/g, ' ');
 
@@ -79,7 +77,7 @@ function mood3d(mood, energy = 0.6) {
 function cheer(big = false) { try { mascot.made?.celebrate(big); } catch (_) { /* still image */ } }
 
 function scene(world, { chip = '', tokens = null, height = 300 } = {}) {
-  const w = WORLDS[world] || WORLDS.dinos;
+  const w = WORLDS[world] || WORLDS.autre;
   const tok = tokens ? `<div class="tokens" aria-label="${tokens.on} ${w.tokenLabel} sur ${tokens.total}">${
     Array.from({ length: tokens.total }, (_, i) => `<i class="${i < tokens.on ? 'on' : ''}">${w.token}</i>`).join('')}</div>` : '';
   return `<div class="scene" style="height:${height}px">${sceneSvg(world)}<div class="mascot" data-mascot></div>
@@ -112,7 +110,7 @@ async function home() {
 function renderHome(resume) {
   const m = S.mission;
   const r = m?.reading;
-  const canStart = m?.status === 'read' && r?.ok && S.world;
+  const canStart = m?.status === 'read' && r?.ok && S.world && (S.world !== 'autre' || S.worldName.trim());
   $app.innerHTML = `<div class="cols two">
     <div class="stack">
       ${resume ? `<div class="card white row"><span style="font-size:26px">${esc(resume.mission?.trials[0]?.emoji || '🧭')}</span>
@@ -126,11 +124,20 @@ function renderHome(resume) {
     <div class="stack">
       <h2>Où part ${esc(S.mascot.name)} aujourd'hui ?</h2>
       <div class="worlds">${Object.entries(WORLDS).map(([k, w]) => `<button type="button" class="tile ${S.world === k ? 'sel' : ''}" data-world="${k}" style="background:${w.color}"><span class="e">${w.emoji}</span>${esc(w.label)}</button>`).join('')}</div>
-      ${S.world ? scene(S.world, { chip: `Aperçu · ${esc(WORLDS[S.world].label)}`, height: 230 }) : '<div class="card small">Choisis un univers : il change le décor et l\'histoire, pas le travail.</div>'}
+      ${S.world === 'autre' ? `<div class="card white"><div class="lbl">✨ Quel univers ?</div>
+        <input type="text" data-world-name maxlength="40" value="${esc(S.worldName)}" placeholder="Ex. : les pirates, les chevaliers, la jungle…"></div>` : ''}
+      ${S.world ? scene(S.world, { chip: `Aperçu · ${esc(worldLabel(S.world, S.worldName))}`, height: 230 }) : '<div class="card small">Choisis un univers : il change le décor et l\'histoire, pas le travail.</div>'}
       <div class="grow"></div>
-      <button class="btn main" data-start ${canStart ? '' : 'disabled'}>${canStart ? "C'est parti →" : 'Il faut une consigne lue et un univers'}</button>
+      <button class="btn main" data-start ${canStart ? '' : 'disabled'}>${canStart ? "C'est parti →" : startWhy(m, r)}</button>
     </div></div>`;
   pistache($app.querySelector('[data-mascot]'), m?.status === 'reading' ? 'encourage' : 'neutral');
+}
+
+const worldLabel = (w, name) => (w === 'autre' ? (name || '').trim() || WORLDS.autre.label : WORLDS[w]?.label || '');
+function startWhy(m, r) {
+  if (!(m?.status === 'read' && r?.ok)) return 'Il faut d\'abord une consigne lue';
+  if (!S.world) return 'Choisis un univers';
+  return 'Écris le nom de ton univers';
 }
 
 function inputCard(m) {
@@ -221,7 +228,7 @@ function renderEnergy() {
 
 async function chooseEnergy(energy) {
   try {
-    S.mission = await api(`/api/missions/${S.mission.id}/build`, 'POST', { world: S.mission.world || S.world, energy });
+    S.mission = await api(`/api/missions/${S.mission.id}/build`, 'POST', { world: S.mission.world || S.world, worldName: S.mission.progress?.worldName || S.worldName, energy });
     S.bag = new Set();
     renderCamp();
     pollBuild();
@@ -264,12 +271,12 @@ function renderCamp() {
   pistache($app.querySelector('[data-mascot]'), ready ? 'encourage' : 'neutral');
 }
 
-// ------------------------------------------------------------------ D3: trials
+// ------------------------------------------------------------------ D3: trials (a lesson first, then the questions)
 
 function progress() {
   const m = S.mission;
   if (!S.p || S.p.id !== m.id) {
-    S.p = Object.assign({ trial: 0, item: 0, items: {}, pauses: 0, tooHard: 0, phase: 'trial' }, m.progress || {}, { id: m.id });
+    S.p = Object.assign({ trial: 0, item: 0, items: {}, pauses: 0, tooHard: 0, phase: 'lesson' }, m.progress || {}, { id: m.id });
     S.p.startedAt = S.p.startedAt || new Date().toISOString();
   }
   return S.p;
@@ -279,47 +286,85 @@ let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
   const { id, ...rest } = S.p;
-  saveTimer = setTimeout(() => api(`/api/missions/${S.mission.id}/progress`, 'PUT', { progress: rest }).catch(() => {}), 400);
+  saveTimer = setTimeout(() => api(`/api/missions/${id}/progress`, 'PUT', { progress: rest }).catch(() => {}), 400);
+}
+
+// "chant[ons]" -> chant<mark>ons</mark>: the part of the lesson to notice.
+const bracket = (s) => say(s).replace(/\[([^\]]+)\]/g, '<mark>$1</mark>');
+const hasLesson = (t) => !!(t.lesson && (t.lesson.rule || t.lesson.table.length || t.lesson.steps.length));
+
+function lessonHtml(t, shown = Infinity) {
+  const l = t.lesson;
+  return `${l.rule ? `<div class="rule">📏 ${bracket(l.rule)}</div>` : ''}
+    ${l.table.length ? `<table class="ltable">${l.table.map((r) => `<tr>${r.map((c) => `<td>${bracket(c)}</td>`).join('')}</tr>`).join('')}</table>` : ''}
+    ${l.steps.length ? `<div class="lbl" style="margin-top:10px">👀 ${esc(S.mascot.name)} réfléchit à voix haute</div>
+      <ol class="steps">${l.steps.slice(0, shown).map((s) => `<li>${bracket(s)}</li>`).join('')}</ol>` : ''}
+    ${l.tip && shown >= l.steps.length ? `<div class="tip">💡 <b>Astuce</b> · ${bracket(l.tip)}</div>` : ''}`;
+}
+
+function sideHtml(mi, p, finished = false) {
+  return `<div class="lbl">${esc(mi.title)}</div>
+    ${mi.trials.map((x, i) => {
+      const done = i < p.trial || (finished && i === p.trial);
+      const cur = finished ? i === p.trial + 1 : i === p.trial;
+      return `<div class="sstep ${done ? 'done' : cur ? 'cur' : ''}">${done ? '✓' : esc(x.emoji)}<span><b>${esc(x.title)}</b><small>${done ? 'réussie' : MODES[x.mode]}</small></span></div>`;
+    }).join('')}`;
+}
+
+// One pill per question: green = first try, amber = with help, red dots = mistakes.
+function track(p, t) {
+  const pills = t.items.map((_, i) => {
+    const st = itemState(p.trial, i);
+    const cls = st.done ? (st.tries || st.hints ? 'help' : 'ok') : i === p.item ? 'cur' : '';
+    return `<span class="pill ${cls}" title="Question ${i + 1}">${st.done ? '✓' : i + 1}${st.tries ? `<i>${'✗'.repeat(Math.min(st.tries, 3))}</i>` : ''}</span>`;
+  }).join('');
+  const sts = t.items.map((_, i) => itemState(p.trial, i));
+  const ok = sts.filter((s) => s.done).length;
+  const errs = sts.reduce((n, s) => n + s.tries, 0);
+  return `<div class="track">${pills}<span class="score"><b class="g">✓ ${ok}</b>${errs ? ` <b class="r">✗ ${errs}</b>` : ''}</span></div>`;
 }
 
 function trial() {
   setView('trial');
   const p = progress();
-  if (p.phase === 'end' && !S.feedback?.ok) return trialEnd();
+  if (p.phase === 'end') return trialEnd();
   if (p.phase === 'break') return breakTime();
   if (p.phase === 'treasure') return treasure();
   const mi = S.mission.mission;
   const t = mi.trials[p.trial];
+  if (p.phase === 'lesson') return hasLesson(t) ? lesson() : (p.phase = 'trial', trial());
   const it = t.items[p.item];
   const st = itemState(p.trial, p.item);
+  if (st.done && !S.result) return nextItem();
   const doneCount = t.items.filter((_, i) => itemState(p.trial, i).done).length;
   const minutes = S.profile?.shortTrials === false ? 8 : 5;
   S.trialStart = S.trialStart || Date.now();
-  const hintsHtml = it.hints.map((h, i) => `<button type="button" class="hint ${i < st.hints ? 'on' : ''}" data-hint="${i}" ${i > st.hints ? 'disabled' : ''}>${i + 1} · ${i < st.hints ? say(h) : ['Un indice', 'Un exemple', 'On le fait ensemble'][i]}</button>`).join('');
+  const hintsHtml = it.hints.map((h, i) => `<button type="button" class="hint ${i < st.hints ? 'on' : ''}" data-hint="${i}" ${i > st.hints || S.result ? 'disabled' : ''}>${i + 1} · ${i < st.hints ? say(h) : ['Un indice', 'Un exemple', 'On le fait ensemble'][i]}</button>`).join('');
+  const miss = S.miss;
+  if (miss) miss.shown = (miss.shown || 0) + 1;
   $app.innerHTML = `<div class="cols trial">
-    <div class="side">
-      <div class="lbl">${esc(mi.title)}</div>
-      ${mi.trials.map((x, i) => `<div class="sstep ${i < p.trial ? 'done' : i === p.trial ? 'cur' : ''}">${i < p.trial ? '✓' : esc(x.emoji)}<span><b>${esc(x.title)}</b><small>${MODES[x.mode]}</small></span></div>`).join('')}
-      <div class="grow"></div>
+    <div class="side">${sideHtml(mi, p)}<div class="grow"></div>
       ${S.profile?.visibleTimer ? `<div class="ring" data-ring><div data-clock>${minutes}:00</div></div><div class="small" style="text-align:center">pas de panique si ça dépasse</div>` : ''}
     </div>
     <div class="stack">
-      ${scene(S.mission.world, { chip: `${esc(t.emoji)} ${esc(t.title)}`, tokens: { on: doneCount, total: t.items.length }, height: 300 })}
-      <div class="small"><b>${say(t.story)}</b> ${t.goal ? `· ${say(t.goal)}` : ''}</div>
-      ${t.mode === 'model' && t.demo.length ? `<div class="card white"><div class="lbl">👀 ${esc(S.mascot.name)} te montre · ${say(t.strategy)}</div><div class="demo">${t.demo.map(demoLine).join(' · ')}</div></div>`
-        : t.strategy ? `<div class="small">🧠 Technique : <b>${say(t.strategy)}</b></div>` : ''}
-      <div class="card question">${say(it.prompt)}</div>
-      ${S.feedback ? `<div class="feedback ${S.feedback.ok ? 'ok' : 'try'}">${say(S.feedback.text)}</div>` : ''}
+      ${scene(S.mission.world, { chip: `${esc(t.emoji)} ${esc(t.title)}`, tokens: { on: doneCount, total: t.items.length }, height: 230 })}
+      ${track(p, t)}
+      <div class="card question ${miss && miss.shown === 1 && !miss.soft ? 'shake' : ''}"><div class="qn">Question ${p.item + 1} sur ${t.items.length}</div>${say(it.prompt)}</div>
+      ${it.answerMode === 'choose' && S.reveal !== 'together' ? choicesHtml(it, st) : ''}
+      ${S.result ? verdictOk(it, st) : miss ? `<div class="verdict ${miss.soft ? 'info' : 'no'}">
+        <div class="big">${miss.title || '✗ Pas encore'}</div>
+        ${miss.given ? `<div>Tu as répondu : <s>${esc(miss.given)}</s></div>` : ''}<div>${say(miss.text)}</div></div>` : ''}
     </div>
     <div class="stack">
       <div class="bubble">${bubbleFor(t, it, st)}</div>
-      <div class="card white stack">${answerArea(it, st)}</div>
-      ${S.profile?.hintsFirst === false && !st.hints ? '' : `<div class="card" style="background:#f1eefc;border-color:#d9d0ff"><div class="lbl" style="color:#5a46c9">💡 Indices</div>${hintsHtml}</div>`}
+      <div class="card white stack">${answerArea(it, st, p, t)}</div>
+      ${S.result || (S.profile?.hintsFirst === false && !st.hints) ? '' : `<div class="card" style="background:#f1eefc;border-color:#d9d0ff"><div class="lbl" style="color:#5a46c9">💡 Indices</div>${hintsHtml}</div>`}
       <div class="grow"></div>
+      ${hasLesson(t) ? '<button class="btn soft small" data-see-lesson>📖 Revoir la leçon</button>' : ''}
       <div class="grid2"><button class="btn soft small" data-too-hard>😣 C'est trop dur</button><button class="btn soft small" data-pause>🤸 Une pause</button></div>
       <button class="btn out small" data-stop>⏸️ Je m'arrête là, la mission m'attend</button>
     </div></div>`;
-  pistache($app.querySelector('[data-mascot]'), 'encourage');
+  pistache($app.querySelector('[data-mascot]'), S.result ? 'joy' : 'encourage');
   if (S.profile?.visibleTimer) {
     const end = S.trialStart + minutes * 60000;
     const tick = () => {
@@ -331,21 +376,82 @@ function trial() {
     };
     tick(); S.timer = setInterval(tick, 1000);
   }
-  $app.querySelector('[data-answer]')?.focus();
+  ($app.querySelector('[data-answer]') || $app.querySelector('[data-next-item]'))?.focus();
+}
+
+function lesson() {
+  const p = S.p;
+  const mi = S.mission.mission;
+  const t = mi.trials[p.trial];
+  const steps = t.lesson.steps.length;
+  // "model": the worked example is revealed one step at a time; afterwards it is shown whole.
+  if (S.steps == null) S.steps = t.mode === 'model' ? Math.min(1, steps) : steps;
+  const more = S.steps < steps;
+  $app.innerHTML = `<div class="cols trial">
+    <div class="side">${sideHtml(mi, p)}</div>
+    <div class="stack">
+      ${scene(S.mission.world, { chip: `📖 ${esc(t.emoji)} ${esc(t.title)}`, height: 200 })}
+      <div class="small"><b>${say(t.story)}</b></div>
+      <div class="card white lesson"><div class="lbl">📖 La leçon${t.goal ? ` · ${say(t.goal)}` : ''}</div>${lessonHtml(t, S.steps)}</div>
+    </div>
+    <div class="stack">
+      <div class="bubble">${t.mode === 'model' ? 'Avant les questions, je te montre comment je réfléchis.'
+        : t.mode === 'together' ? 'Un petit rappel, et on le fait ensemble.' : 'Un dernier coup d\'œil, et c\'est toi l\'expert !'}</div>
+      ${t.strategy ? `<div class="card"><div class="lbl">🧠 À retenir</div><b>${say(t.strategy)}</b></div>` : ''}
+      <div class="grow"></div>
+      ${more ? `<button class="btn teal" data-step>Étape suivante (${S.steps + 1}/${steps}) →</button>` : ''}
+      <button class="btn ${more ? 'soft' : 'main'}" data-lesson-done>${more ? 'J\'ai déjà compris' : 'J\'ai compris, à moi ! →'}</button>
+      <button class="btn out small" data-stop>⏸️ Je m'arrête là, la mission m'attend</button>
+    </div></div>`;
+  pistache($app.querySelector('[data-mascot]'), 'content');
+}
+
+function seeLesson() {
+  const t = S.mission.mission.trials[S.p.trial];
+  const o = document.createElement('div');
+  o.className = 'overlay';
+  o.innerHTML = `<div class="sheet wide"><div class="lbl">📖 La leçon · ${esc(t.title)}</div>${lessonHtml(t)}
+    ${t.strategy ? `<div class="small">🧠 À retenir : <b>${say(t.strategy)}</b></div>` : ''}
+    <button class="btn main" data-close>Je retourne à la question</button></div>`;
+  document.body.append(o);
+  o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('[data-close]')) o.remove(); });
+}
+
+function choicesHtml(it, st) {
+  const wrong = st.wrong || [];
+  return `<div class="choices">${it.choices.map((c, i) => {
+    const bad = wrong.includes(c);
+    const good = S.result && c === it.answer;
+    return `<button type="button" class="choice ${bad ? 'bad' : ''} ${good ? 'good' : ''}" data-choice="${i}" ${bad || S.result ? 'disabled' : ''}>${bad ? '✗ ' : good ? '✓ ' : ''}${say(c)}</button>`;
+  }).join('')}</div>`;
+}
+
+function verdictOk(it, st) {
+  const r = S.result;
+  return `<div class="verdict ok"><div class="big">✓ ${r.text}</div>
+    <div>La réponse : <b>${say(it.answer)}</b>${r.given && norm(r.given) !== norm(it.answer) ? ` (tu as écrit « ${esc(r.given)} »)` : ''}</div>
+    ${it.explain ? `<div class="why">🧠 <b>Pourquoi ?</b> ${say(it.explain)}</div>` : ''}</div>`;
 }
 
 function bubbleFor(t, it, st) {
+  if (S.result) return st.tries || st.hints ? 'Tu t\'es servi·e de ton erreur pour trouver : c\'est exactement comme ça qu\'on apprend !' : 'Bien appliqué ! Lis le « pourquoi » : c\'est lui qui reste dans la tête.';
   if (S.reveal === 'together') return 'On le fait ensemble : lis la réponse, dis-la à voix haute, puis continue.';
   if (it.answerMode === 'say') return S.reveal ? 'Ta réponse ressemblait à ça ?' : 'Dis-le à voix haute, puis appuie sur le bouton.';
   if (it.answerMode === 'notebook') return 'Dis-le d\'abord à voix haute, puis écris-le sur ton cahier.';
-  if (st.tries && !st.done) return 'Presque ! Une erreur, c\'est un indice. Regarde l\'aide.';
+  if (st.tries) return 'Une erreur, c\'est un indice : ton cerveau est en train d\'apprendre. Regarde l\'aide.';
+  if (it.answerMode === 'choose') return 'Choisis la bonne réponse. Attention aux pièges !';
   return t.mode === 'solo' ? 'À toi ! Tu peux le faire.' : t.mode === 'together' ? 'On le fait ensemble, je suis là.' : 'Essaie comme je t\'ai montré.';
 }
 
-function answerArea(it, st) {
-  if (S.reveal === 'together') {
-    return `<div class="reveal">${say(it.answer)}</div><button class="btn teal" data-next>J'ai compris, je continue</button>`;
+function answerArea(it, st, p, t) {
+  if (S.result) {
+    const last = p.item + 1 >= t.items.length;
+    return `<button class="btn main" data-next-item>${last ? 'Voir le bilan de l\'épreuve →' : 'Question suivante →'}</button>`;
   }
+  if (S.reveal === 'together') {
+    return `<div class="reveal">${say(it.answer)}</div>${it.explain ? `<div class="small">🧠 ${say(it.explain)}</div>` : ''}<button class="btn teal" data-next>J'ai compris, je continue</button>`;
+  }
+  if (it.answerMode === 'choose') return '<div class="small">Clique sur ta réponse, à gauche.</div>';
   if (it.answerMode === 'say') {
     if (S.reveal) {
       return `<div class="reveal">Par exemple : ${say(it.answer)}</div>
@@ -361,35 +467,56 @@ function answerArea(it, st) {
     <button class="btn soft small" data-said>🗣️ Je préfère le dire</button>`;
 }
 
+const current = () => S.mission.mission.trials[S.p.trial].items[S.p.item];
+
 function check(value) {
-  const p = S.p;
-  const it = S.mission.mission.trials[p.trial].items[p.item];
-  const st = itemState(p.trial, p.item);
+  const it = current();
   const good = [it.answer, ...it.accept].map(norm).filter(Boolean);
   const v = norm(value);
   if (!v) return;
-  if (good.includes(v) || good.some((g) => g.endsWith(' ' + v) && v.length > 2)) return success();
+  if (good.includes(v) || good.some((g) => g.endsWith(' ' + v) && v.length > 2)) return success(value);
+  miss(value);
+}
+
+function choose(i) {
+  const it = current();
+  const c = it.choices[i];
+  if (c === it.answer) return success(c);
+  const st = itemState(S.p.trial, S.p.item);
+  st.wrong = [...(st.wrong || []), c];
+  miss(c);
+}
+
+function miss(given, text) {
+  const st = itemState(S.p.trial, S.p.item);
   st.tries += 1;
   if (S.profile?.hintsFirst !== false && st.hints < 3) st.hints = Math.min(3, Math.max(st.hints, st.tries));
   if (st.tries >= 4) S.reveal = 'together';
-  S.feedback = { ok: false, text: st.tries >= 4 ? 'On le fait ensemble, ce n\'est pas grave.' : 'Pas encore… regarde l\'indice.' };
+  S.miss = { given, text: text || (st.tries >= 4 ? 'On le fait ensemble : ce n\'est pas grave, c\'est comme ça qu\'on apprend.'
+    : st.hints ? `Regarde l'indice ${st.hints} à droite, il va t'aider.` : 'Relis la question doucement, une partie à la fois.') };
+  mood3d('encourage', 0.4);
   save();
   trial();
 }
 
-function success(helped = false) {
+function success(given = '', helped = false) {
+  const st = itemState(S.p.trial, S.p.item);
+  st.done = true; st.helped = helped || st.hints >= 3;
+  if (given) st.given = String(given).slice(0, 80);
+  S.reveal = null; S.miss = null;
+  S.result = { given, text: helped ? 'On l\'a trouvé ensemble !' : st.tries ? 'Tu as corrigé ton erreur, bravo !' : st.hints ? 'Trouvé avec l\'indice !' : 'Bonne réponse, du premier coup !' };
+  cheer(!st.tries && !st.hints);
+  save();
+  trial();
+}
+
+function nextItem() {
   const p = S.p;
   const t = S.mission.mission.trials[p.trial];
-  const st = itemState(p.trial, p.item);
-  st.done = true; st.helped = helped || st.hints >= 3;
-  S.reveal = null;
-  const praise = st.hints ? 'Bien joué : tu as utilisé l\'indice et tu as trouvé !' : st.tries ? 'Tu as corrigé toi-même, bravo !' : 'Oui ! Bien appliqué.';
-  S.feedback = { ok: true, text: praise };
-  cheer(false);
+  S.result = null; S.miss = null; S.reveal = null;
   if (p.item + 1 < t.items.length) { p.item += 1; save(); return trial(); }
   p.phase = 'end'; save();
-  trial();                       // shows the praise and the full scene a moment, then the end of the trial
-  setTimeout(() => { if (S.p?.phase === 'end' && S.view === 'trial') trialEnd(); }, 1200);
+  trialEnd();
 }
 
 // ------------------------------------------------------------------ D7: too hard
@@ -414,14 +541,22 @@ function tooHard() {
     o.remove();
     if (h === 'small') st.hints = Math.max(st.hints, 1);
     if (h === 'example') st.hints = Math.max(st.hints, 2);
-    if (h === 'adult') { st.hints = 3; S.feedback = { ok: false, text: 'Appelle un adulte : regardez l\'indice 3 ensemble.' }; }
+    if (h === 'adult') { st.hints = 3; S.miss = { soft: true, title: '🙋 Avec un adulte', text: 'Appelle un adulte : regardez l\'indice 3 ensemble.' }; }
     save();
     if (h === 'pause') { S.p.resumePhase = 'trial'; S.p.phase = 'break'; return breakTime(); }
     trial();
   });
 }
 
-// ------------------------------------------------------------------ D3b: end of a trial
+// ------------------------------------------------------------------ D3b: end of a trial (what went well, what was hard, what I learnt)
+
+function howItWent(st) {
+  if (!st.tries && !st.hints) return ['ok', 'du premier coup'];
+  const parts = [];
+  if (st.tries) parts.push(`${st.tries} erreur${st.tries > 1 ? 's' : ''} corrigée${st.tries > 1 ? 's' : ''}`);
+  if (st.hints) parts.push(`${st.hints} indice${st.hints > 1 ? 's' : ''}`);
+  return ['help', parts.join(' · ')];
+}
 
 function trialEnd() {
   setView('trial');
@@ -429,22 +564,28 @@ function trialEnd() {
   const mi = S.mission.mission;
   const t = mi.trials[p.trial];
   const last = p.trial + 1 >= mi.trials.length;
-  const hints = t.items.reduce((n, _, i) => n + itemState(p.trial, i).hints, 0);
-  const solo = t.items.filter((_, i) => !itemState(p.trial, i).hints).length;
+  const sts = t.items.map((_, i) => itemState(p.trial, i));
+  const first = sts.filter((s) => !s.tries && !s.hints).length;
+  const errs = sts.reduce((n, s) => n + s.tries, 0);
   const next = mi.trials[p.trial + 1];
-  S.feedback = null;
+  S.miss = null; S.result = null;
   $app.innerHTML = `<div class="cols trial">
-    <div class="side"><div class="lbl">${esc(mi.title)}</div>
-      ${mi.trials.map((x, i) => `<div class="sstep ${i <= p.trial ? 'done' : i === p.trial + 1 ? 'cur' : ''}">${i <= p.trial ? '✓' : esc(x.emoji)}<span><b>${esc(x.title)}</b><small>${i <= p.trial ? 'réussi' : MODES[x.mode]}</small></span></div>`).join('')}</div>
+    <div class="side">${sideHtml(mi, p, true)}</div>
     <div class="stack">
-      ${scene(S.mission.world, { chip: `${esc(t.emoji)} ${say(t.success || 'Épreuve réussie !')}`, tokens: { on: t.items.length, total: t.items.length }, height: 300 })}
-      <h2>${esc(t.title)} : réussi 🎉</h2>
-      <div class="card white"><div class="lbl">Ce que tu as fait</div>
-        <b>${t.items.length} étape${t.items.length > 1 ? 's' : ''} réussie${t.items.length > 1 ? 's' : ''}${hints ? `, avec ${hints} indice${hints > 1 ? 's' : ''}` : ''}${solo ? `, dont ${solo} tout·e seul·e` : ''}.</b>
-        ${t.strategy ? `<div class="small" style="margin-top:4px">Ta technique : <b>${say(t.strategy)}</b>.${last ? '' : ' Elle va encore te servir.'}</div>` : ''}</div>
+      ${scene(S.mission.world, { chip: `${esc(t.emoji)} ${say(t.success || 'Épreuve réussie !')}`, tokens: { on: t.items.length, total: t.items.length }, height: 200 })}
+      <div class="scoreboard">
+        <div class="sb ok"><b>${t.items.length}/${t.items.length}</b><span>questions réussies</span></div>
+        <div class="sb first"><b>${first}</b><span>du premier coup</span></div>
+        <div class="sb err"><b>${errs}</b><span>erreur${errs > 1 ? 's' : ''} ${errs ? 'qui t\'ont fait apprendre' : ''}</span></div>
+      </div>
+      <div class="card white"><div class="lbl">Question par question</div>
+        <ul class="recap">${t.items.map((it, i) => { const [cls, how] = howItWent(sts[i]);
+          return `<li class="${cls}"><span class="mk">✓</span><span class="q">${say(it.prompt)}<small>${esc(how)}</small></span><b>${say(it.answer)}</b></li>`; }).join('')}</ul></div>
     </div>
     <div class="stack">
-      <div class="bubble">${hints ? 'Tu as tenu bon et tu as trouvé : c\'est comme ça qu\'on apprend !' : 'Tu as appliqué la technique jusqu\'au bout !'}${last ? '' : ' On continue ?'}</div>
+      ${t.takeaway || t.strategy ? `<div class="card learnt"><div class="lbl">🧠 Ce que j'ai appris</div><b>${say(t.takeaway || t.strategy)}</b>
+        ${t.takeaway && t.strategy ? `<div class="small" style="margin-top:6px">Ma technique : ${say(t.strategy)}</div>` : ''}</div>` : ''}
+      <div class="bubble">${errs ? 'Tes erreurs t\'ont aidé·e à comprendre : c\'est comme ça qu\'on apprend !' : 'Tout juste du premier coup : la technique est dans ta tête !'}${last ? '' : ' On continue ?'}</div>
       ${last ? '' : `<div class="card white"><div class="lbl">Ensuite</div>
         ${S.profile?.movementBreaks ? '<div class="stop" style="flex-direction:row;gap:10px;margin-bottom:6px">🤸 <b>Pause mouvement · 2 min</b></div>' : ''}
         <div class="stop cur" style="flex-direction:row;gap:10px">${esc(next.emoji)} <b>${esc(next.title)} · ${MODES[next.mode]}</b></div></div>`}
@@ -459,7 +600,7 @@ function trialEnd() {
 }
 
 function nextTrial() {
-  S.p.trial += 1; S.p.item = 0; S.p.phase = 'trial'; S.trialStart = null; S.feedback = null; S.reveal = null;
+  S.p.trial += 1; S.p.item = 0; S.p.phase = 'lesson'; S.trialStart = null; S.miss = null; S.result = null; S.reveal = null; S.steps = null;
   save(); trial();
 }
 
@@ -514,11 +655,12 @@ function treasure() {
 }
 
 async function finish() {
+  clearTimeout(saveTimer);
   S.p.endedAt = new Date().toISOString();
   const { id, ...rest } = S.p;
   try {
     await api(`/api/missions/${S.mission.id}/finish`, 'POST', { progress: rest, helped: [...(S.helped || [])] });
-    S.mission = null; S.p = null; S.helped = null; S.world = null;
+    S.mission = null; S.p = null; S.helped = null; S.world = null; S.worldName = '';
     vault(true);
   } catch (_) { /* toast */ }
 }
@@ -529,7 +671,7 @@ async function vault(fresh = false) {
   setView('vault');
   const v = await api('/api/treasures');
   const counts = v.worlds.filter((w) => w.count).map((w) => w.key);
-  S.vworld = S.vworld && WORLDS[S.vworld] ? S.vworld : (v.items[0]?.world || counts[0] || 'dinos');
+  S.vworld = S.vworld && WORLDS[S.vworld] ? S.vworld : (v.items[0]?.world || counts[0] || 'minecraft');
   const items = v.items.filter((i) => i.world === S.vworld);
   const sel = items[0];
   const w = v.worlds.find((x) => x.key === S.vworld);
@@ -571,13 +713,13 @@ document.addEventListener('click', async (e) => {
   }
   if (d.start !== undefined) { S.mission.world = S.world; return camp(); }
   if (d.resume) {
-    S.mission = await api(`/api/missions/${d.resume}`); S.world = S.mission.world; S.p = null;
+    S.mission = await api(`/api/missions/${d.resume}`); S.world = S.mission.world; S.worldName = S.mission.progress?.worldName || ''; S.p = null; S.steps = null; S.result = null; S.miss = null;
     return S.mission.status === 'active' ? trial() : camp();
   }
   if (d.energy) return chooseEnergy(d.energy);
   if (d.retryBuild !== undefined) { S.mission.progress = {}; return camp(); }
   if (d.bag !== undefined) { const i = +d.bag; S.bag.has(i) ? S.bag.delete(i) : S.bag.add(i); el.classList.toggle('on'); return; }
-  if (d.goTrial !== undefined) { S.p = null; return trial(); }
+  if (d.goTrial !== undefined) { S.p = null; S.steps = null; S.result = null; S.miss = null; return trial(); }
   if (d.hint !== undefined) {
     const st = itemState(S.p.trial, S.p.item);
     const n = +d.hint + 1;
@@ -586,13 +728,13 @@ document.addEventListener('click', async (e) => {
   }
   if (d.said !== undefined) { S.reveal = true; return trial(); }
   if (d.saidOk !== undefined || d.written !== undefined) return success();
-  if (d.saidNo !== undefined) {
-    const st = itemState(S.p.trial, S.p.item);
-    st.tries += 1; st.hints = Math.min(3, st.hints + 1); S.reveal = null;
-    S.feedback = { ok: false, text: 'Pas grave : regarde l\'indice et redis-le.' };
-    save(); return trial();
-  }
-  if (d.next !== undefined) return success(true);
+  if (d.saidNo !== undefined) { S.reveal = null; return miss(null, 'Pas grave : regarde l\'indice et redis-le.'); }
+  if (d.next !== undefined) return success('', true);
+  if (d.choice !== undefined) return choose(+d.choice);
+  if (d.nextItem !== undefined) return nextItem();
+  if (d.step !== undefined) { S.steps += 1; return lesson(); }
+  if (d.lessonDone !== undefined) { S.p.phase = 'trial'; S.steps = null; save(); return trial(); }
+  if (d.seeLesson !== undefined) return seeLesson();
   if (d.tooHard !== undefined) return tooHard();
   if (d.pause !== undefined) { S.p.resumePhase = 'trial'; return breakTime(); }
   if (d.stop !== undefined) {
@@ -608,6 +750,14 @@ document.addEventListener('click', async (e) => {
   if (d.helped) { S.helped.has(d.helped) ? S.helped.delete(d.helped) : S.helped.add(d.helped); el.classList.toggle('t'); return; }
   if (d.finish !== undefined) return finish();
   if (d.vworld) { S.vworld = d.vworld; return vault(); }
+});
+
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('[data-world-name]')) return;
+  S.worldName = e.target.value;
+  const b = $app.querySelector('[data-start]');
+  const ok = S.mission?.status === 'read' && S.mission.reading?.ok && S.worldName.trim();
+  b.disabled = !ok; b.textContent = ok ? "C'est parti →" : startWhy(S.mission, S.mission?.reading);
 });
 
 document.addEventListener('submit', (e) => {

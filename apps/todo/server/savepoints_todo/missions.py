@@ -32,16 +32,19 @@ MODEL = "claude-opus-5-5"
 GRADES = ["CP", "CE1", "CE2", "CM1", "CM2"]
 TREASURES_PER_WORLD = 12
 
-# The worlds the child can pick. Generic and original on purpose: no franchise names, characters or visuals.
+# The worlds the child can pick: the universes children ask for, by their real names. Claude may use what
+# everybody knows of them (places, objects, creatures) in the story; the hero stays the mascot, and the
+# pictures stay our own (a backdrop of the same family, drawn in house). "autre" = a universe typed freely.
 WORLDS = {
-    "dinos": ("Dinosaures", "🦕", "une vallée préhistorique avec un volcan endormi, des fougères géantes et de gentils dinosaures"),
-    "cubes": ("Monde en cubes", "🟫", "un monde fait de cubes où l'on mine, construit et fabrique des objets bloc par bloc"),
-    "creatures": ("Créatures de poche", "🥚", "une prairie où vivent de petites créatures originales qui éclosent, grandissent et évoluent quand on les aide"),
-    "foot": ("Foot", "⚽", "un tournoi de football entre amis, avec des matchs, des passes et des buts"),
-    "basket": ("Basket", "🏀", "un terrain de basket en plein air, des paniers à marquer et une équipe à encourager"),
+    "minecraft": ("Minecraft", "⛏️", "l'univers de Minecraft : minage, fabrication, blocs, biomes, creepers, diamants"),
+    "pokemon": ("Pokémon", "⚡", "l'univers des Pokémon : capturer, entraîner, faire évoluer, badges d'arène"),
+    "dinos": ("Dinosaures", "🦕", "une vallée préhistorique avec un volcan endormi et des dinosaures"),
+    "foot": ("Foot", "⚽", "un tournoi de football : matchs, passes, buts, coupe"),
+    "basket": ("Basket", "🏀", "un match de basket : paniers, dribbles, équipe"),
     "animaux": ("Animaux", "🐾", "une réserve d'animaux à protéger et soigner"),
-    "licornes": ("Licornes", "🦄", "un royaume de nuages où un arc-en-ciel a perdu ses couleurs et où vivent des licornes"),
+    "licornes": ("Licornes", "🦄", "un royaume de nuages et de licornes où un arc-en-ciel a perdu ses couleurs"),
     "espace": ("Espace", "🚀", "un voyage en fusée de planète en planète"),
+    "autre": ("Autres univers", "✨", ""),
 }
 
 DEFAULT_PROFILE = {
@@ -130,7 +133,7 @@ def _update(db: Database, mid: int, **cols) -> None:
 
 def treasures(db: Database) -> dict:
     rows = db.query("SELECT * FROM treasures WHERE revoked_at IS NULL ORDER BY id DESC")
-    items = [{"id": r["id"], "missionId": r["mission_id"], "world": r["world"], "name": r["name"],
+    items = [{"id": r["id"], "missionId": r["mission_id"], "world": r["world"] if r["world"] in WORLDS else "autre", "name": r["name"],
               "emoji": r["emoji"], "reason": r["reason"], "earnedAt": r["earned_at"]} for r in rows]
     worlds = [{"key": k, "label": v[0], "emoji": v[1], "count": sum(1 for i in items if i["world"] == k),
                "of": TREASURES_PER_WORLD} for k, v in WORLDS.items()]
@@ -163,11 +166,27 @@ L'enfant est en {grade}. L'univers choisi par l'enfant : {world}.
 Le but est pédagogique avant d'être ludique. Règles :
 - Découpe le devoir en {n_trials} épreuves courtes ({trial_minutes} minutes environ chacune) qui couvrent \
 TOUT le devoir, dans l'ordre logique. Progression obligatoire : la 1re épreuve en mode "model" \
-({mascot} montre la méthode en pensant à voix haute, avec un exemple résolu dans demo), puis "together" \
+({mascot} montre la méthode en pensant à voix haute, avec l'exemple résolu de la leçon), puis "together" \
 (on fait ensemble, très guidé), puis "solo" (l'enfant fait seul). S'il n'y a que 2 épreuves : model puis solo.
+Le but n'est pas de « faire le devoir » mais de COMPRENDRE la notion pour réussir le devoir.
+- Chaque épreuve COMMENCE par une vraie petite leçon (lesson), affichée avant les questions :
+  rule = la règle ou la notion expliquée simplement, avec les vrais mots de l'école, et le pourquoi ;
+  table = un petit tableau visuel quand il aide (conjugaison, décomposition d'un nombre, famille de \
+mots, tableau de calcul…), une liste de lignes de cellules ; entoure de [crochets] la partie à \
+remarquer (ex. "nous", "chant[ons]") ; laisse vide si inutile ;
+  steps = un exemple résolu pas à pas, une étape par élément, en pensant à voix haute (« Je cherche… \
+donc… ») ; tip = une astuce ou un moyen mnémotechnique pour s'en souvenir.
+  La leçon est la plus complète en "model", plus courte en "together", un simple rappel en "solo".
 - Chaque épreuve : 2 à 6 items. Un item = une seule petite question. Ne donne JAMAIS la réponse dans \
 prompt. answer = la réponse attendue, courte ; accept = d'autres écritures correctes (sans majuscule, \
 avec ou sans article…).
+- Varie les formats pour garder l'attention : "choose" (QCM : choices = 3 propositions dont la bonne, \
+les autres étant les erreurs typiques d'un enfant de cet âge), compléter, trouver et corriger l'erreur \
+d'un camarade imaginaire, expliquer avec ses mots, relier à la vie de tous les jours. Pour les autres \
+modes, choices est vide.
+- explain : pour chaque item, une phrase qui dit POURQUOI la bonne réponse est juste, en citant la règle \
+(affichée après la réponse, juste ou fausse).
+- takeaway : « ce que j'ai appris » en une phrase que l'enfant pourrait redire.
 - answer_mode : "type" si la réponse est courte et vérifiable (un mot, un nombre, une forme) ; "say" \
 pour ce qui se dit à voix haute (réciter, lire, expliquer, inventer une phrase) : answer donne alors un \
 exemple de bonne réponse ; "notebook" seulement pour ce que l'école demande d'écrire sur le cahier.
@@ -177,10 +196,14 @@ règle, 2) un exemple proche résolu, 3) on fait ensemble presque jusqu'au bout.
 - strategy : la technique à retenir, en quelques mots d'enfant (ex. « garder le radical, changer la fin »).
 - Félicite l'effort et la stratégie, jamais « tu es intelligent / fort ». Ne culpabilise jamais. \
 Une erreur est un indice, pas un échec.
+- L'histoire habille le travail, elle ne remplace JAMAIS le vocabulaire de l'école : emploie les vrais \
+mots de la notion (terminaison, radical, sujet, verbe, unité, dizaine, retenue…), tels que la maîtresse les \
+dit. Aucune métaphore à la place d'une notion (pas d'« empreinte » pour une terminaison, pas de « bloc » \
+pour une dizaine). L'univers sert au décor, aux récompenses et aux encouragements.
 - Langue : français, phrases courtes, vocabulaire d'un enfant de {grade}, tutoiement. \
 Écris {{enfant}} là où tu veux le prénom de l'enfant (ne mets aucun autre prénom d'enfant).
-- L'histoire reste douce, drôle et rassurante (pas de peur, pas de méchant effrayant). Univers \
-générique et original : aucun personnage, nom ou marque existants.
+- L'histoire reste douce, drôle et rassurante (pas de peur, pas de méchant effrayant). Tu peux citer \
+ce que tout le monde connaît de l'univers (lieux, objets, créatures), mais le héros reste {mascot}.
 - material : la liste courte du matériel vraiment utile pour CE devoir.
 - breaks : 3 idées de pause mouvement de 1 à 2 minutes dans l'univers, dont une pour détendre les mains.
 - reward : un trésor original de l'univers à ranger dans le coffre-fort (nom court + un emoji).
@@ -214,10 +237,12 @@ _ITEM = {
         "prompt": {"type": "string"},
         "answer": {"type": "string"},
         "accept": {"type": "array", "items": {"type": "string"}},
-        "answer_mode": {"type": "string", "enum": ["type", "say", "notebook"]},
+        "answer_mode": {"type": "string", "enum": ["choose", "type", "say", "notebook"]},
+        "choices": {"type": "array", "items": {"type": "string"}},
         "hints": {"type": "array", "items": {"type": "string"}},
+        "explain": {"type": "string"},
     },
-    "required": ["prompt", "answer", "accept", "answer_mode", "hints"],
+    "required": ["prompt", "answer", "accept", "answer_mode", "choices", "hints", "explain"],
     "additionalProperties": False,
 }
 _TRIAL = {
@@ -226,12 +251,18 @@ _TRIAL = {
         "title": {"type": "string"}, "emoji": {"type": "string"},
         "mode": {"type": "string", "enum": ["model", "together", "solo"]},
         "story": {"type": "string"}, "goal": {"type": "string"}, "strategy": {"type": "string"},
-        "demo": {"type": "array", "items": {"type": "string"}},
+        "lesson": {"type": "object", "properties": {
+            "rule": {"type": "string"},
+            "table": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+            "steps": {"type": "array", "items": {"type": "string"}},
+            "tip": {"type": "string"}},
+            "required": ["rule", "table", "steps", "tip"], "additionalProperties": False},
         "items": {"type": "array", "items": _ITEM},
         "notebook": {"type": "string"},
         "success": {"type": "string"},
+        "takeaway": {"type": "string"},
     },
-    "required": ["title", "emoji", "mode", "story", "goal", "strategy", "demo", "items", "notebook", "success"],
+    "required": ["title", "emoji", "mode", "story", "goal", "strategy", "lesson", "items", "notebook", "success", "takeaway"],
     "additionalProperties": False,
 }
 BUILD_SCHEMA = {
@@ -331,13 +362,20 @@ def read_prompt(db: Database, text: str | None, image: dict | None) -> tuple[str
     return READ_SYSTEM.format(grade=p["grade"]), content
 
 
-def build_prompt(db: Database, reading: dict, world: str, energy: str) -> tuple[str, list, int]:
+def world_text(world: str, world_name: str) -> str:
+    if world == "autre":
+        return f"« {world_name} » (un univers choisi librement par l'enfant)"
+    label, _, desc = WORLDS[world]
+    return f"{label}, {desc}"
+
+
+def build_prompt(db: Database, reading: dict, world: str, energy: str, world_name: str = "") -> tuple[str, list, int]:
     p = get_profile(db)
     mascot = db.one("SELECT name FROM mascot WHERE id = 1")["name"]
     n, tm = _trial_plan(p, energy, int(reading.get("minutes") or 20))
     diff = _scrub(db, p["difficulties"]).strip()
     system = BUILD_SYSTEM.format(
-        mascot=mascot, grade=p["grade"], world=WORLDS[world][2], n_trials=n, trial_minutes=tm,
+        mascot=mascot, grade=p["grade"], world=world_text(world, world_name), n_trials=n, trial_minutes=tm,
         oral_rule=("Oral d'abord : préfère \"say\" et \"type\" ; n'utilise \"notebook\" que pour ce que "
                    "l'école demande d'écrire, et propose de le dire à voix haute avant de l'écrire."
                    if p["oralFirst"] else "Équilibre oral et écrit selon la consigne."),
@@ -348,6 +386,13 @@ def build_prompt(db: Database, reading: dict, world: str, energy: str) -> tuple[
     user = ("Voici le devoir tel que le parent l'a vérifié :\n" + json.dumps(
         {k: reading.get(k) for k in ("subject", "notion", "consigne", "tasks", "notebook")}, ensure_ascii=False))
     return system, [{"type": "text", "text": user}], n
+
+
+def _lesson(raw) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    table = [[str(c)[:40] for c in row][:6] for row in (raw.get("table") or []) if isinstance(row, list) and row][:8]
+    return {"rule": str(raw.get("rule", "")), "table": table,
+            "steps": [str(x) for x in (raw.get("steps") or []) if str(x).strip()][:6], "tip": str(raw.get("tip", ""))}
 
 
 def clean_mission(data: dict, n_trials: int) -> dict:
@@ -361,16 +406,21 @@ def clean_mission(data: dict, n_trials: int) -> dict:
             hints = [str(h) for h in (it.get("hints") or []) if str(h).strip()][:3]
             while len(hints) < 3:
                 hints.append("Relis la consigne doucement, une partie à la fois.")
+            mode = it.get("answer_mode") if it.get("answer_mode") in ("choose", "type", "say", "notebook") else "say"
+            choices = [str(c) for c in (it.get("choices") or []) if str(c).strip()][:4]
+            if mode == "choose" and (len(choices) < 2 or str(it.get("answer", "")) not in choices):
+                mode = "type"                      # a QCM without its answer among the choices cannot be played
             items.append({"prompt": str(it["prompt"]), "answer": str(it.get("answer", "")),
                           "accept": [str(a) for a in (it.get("accept") or [])][:8],
-                          "answerMode": it.get("answer_mode") if it.get("answer_mode") in ("type", "say", "notebook") else "say",
-                          "hints": hints})
+                          "answerMode": mode, "choices": choices if mode == "choose" else [],
+                          "hints": hints, "explain": str(it.get("explain", ""))})
         if items:
             trials.append({"title": str(t.get("title", "Épreuve")), "emoji": str(t.get("emoji", "⭐"))[:4],
                            "mode": t.get("mode") if t.get("mode") in ("model", "together", "solo") else "together",
                            "story": str(t.get("story", "")), "goal": str(t.get("goal", "")),
-                           "strategy": str(t.get("strategy", "")), "demo": [str(d) for d in (t.get("demo") or [])][:6],
-                           "items": items, "notebook": str(t.get("notebook", "")), "success": str(t.get("success", ""))})
+                           "strategy": str(t.get("strategy", "")), "lesson": _lesson(t.get("lesson")),
+                           "items": items, "notebook": str(t.get("notebook", "")), "success": str(t.get("success", "")),
+                           "takeaway": str(t.get("takeaway", ""))})
     if not trials:
         raise Unavailable("la mission reçue est vide")
     r = data.get("reward") or {}
@@ -462,21 +512,26 @@ class Missions:
         world = data.get("world")
         if world not in WORLDS:
             raise store.Invalid("unknown world")
+        world_name = " ".join(str(data.get("worldName") or "").split())[:40]
+        if world == "autre" and not world_name:
+            raise store.Invalid("worldName is required for another universe")
         energy = data.get("energy") if data.get("energy") in ("tired", "ok", "great") else "ok"
         _update(self.db, mid, status="building", world=world, error=None,
-                progress={"energy": energy})
-        args = (mid, m["reading"], world, energy)
+                progress={"energy": energy, "worldName": world_name})
+        args = (mid, m["reading"], world, energy, world_name)
         self._build(*args) if wait else self._spawn(self._build, *args)
         return get(self.db, mid)
 
-    def _build(self, mid: int, reading: dict, world: str, energy: str) -> None:
+    def _build(self, mid: int, reading: dict, world: str, energy: str, world_name: str = "") -> None:
         try:
             if self.claude.fake:
                 mission, n = fake_mission(energy), (2 if energy == "tired" else 3)
             else:
-                system, content, n = build_prompt(self.db, reading, world, energy)
+                system, content, n = build_prompt(self.db, reading, world, energy, world_name)
                 mission = self.claude.ask(system, content, BUILD_SCHEMA, 16000)
-            _update(self.db, mid, status="ready", mission=clean_mission(mission, n), error=None)
+            mission = clean_mission(mission, n)
+            mission["worldName"] = world_name or WORLDS[world][0]
+            _update(self.db, mid, status="ready", mission=mission, error=None)
         except Unavailable as e:
             _update(self.db, mid, status="failed", error=str(e))
         except Exception:
@@ -557,52 +612,73 @@ def fake_reading(text: str | None) -> dict:
 
 
 def fake_mission(energy: str = "ok") -> dict:
+    lesson = {"rule": "Au présent, un verbe en -er garde son radical et change sa terminaison selon la personne.",
+              "table": [["je", "chant[e]"], ["tu", "chant[es]"], ["il / elle", "chant[e]"],
+                        ["nous", "chant[ons]"], ["vous", "chant[ez]"], ["ils / elles", "chant[ent]"]],
+              "steps": ["Je trouve l'infinitif : chanter.", "J'enlève -er : il reste le radical chant-.",
+                        "Je regarde la personne : nous.", "J'ajoute la terminaison de nous : -ons → nous chantons."],
+              "tip": "Les terminaisons muettes : -e, -es, -e, -ent ne s'entendent pas, mais elles s'écrivent !"}
     trials = [
-        {"title": "Les empreintes", "emoji": "🐾", "mode": "model",
-         "story": "Bébé Tricé a perdu sa maman. Ses traces sont des terminaisons de verbes !",
-         "goal": "Voir comment le verbe chanter change avec la personne.",
-         "strategy": "Garder le radical, changer l'empreinte",
-         "demo": ["je chant-e", "tu chant-es", "il chant-e", "nous chant-ons", "vous chant-ez", "ils chant-ent"],
-         "items": [{"prompt": "Dis à voix haute : je chante, tu chantes, il chante.", "answer": "je chante, tu chantes, il chante",
+        {"title": "La règle", "emoji": "🧭", "mode": "model",
+         "story": "Pistache ouvre son carnet d'explorateur : on regarde d'abord comment ça marche.",
+         "goal": "Comprendre comment le verbe chanter change avec la personne.",
+         "strategy": "Je garde le radical, je change la terminaison", "lesson": lesson,
+         "items": [{"prompt": "Dans « nous chantons », quelle est la terminaison ?", "answer": "-ons",
+                    "accept": [], "answer_mode": "choose", "choices": ["-ons", "-ez", "-ent", "-es"],
+                    "hints": ["Regarde la ligne « nous » du tableau.", "Le radical est chant-, ce qui reste après, c'est la terminaison.",
+                              "nous chant + ons"],
+                    "explain": "Avec nous, la terminaison est toujours -ons : nous chant-ons."},
+                   {"prompt": "Dis à voix haute : je chante, tu chantes, il chante.", "answer": "je chante, tu chantes, il chante",
                     "accept": [], "answer_mode": "say",
-                    "hints": ["Regarde les empreintes juste au-dessus.", "Commence par « je chant… » et ajoute -e.", "On le dit ensemble : je chant-e."]},
-                   {"prompt": "Quelle empreinte pour « nous » ? nous chant…", "answer": "ons", "accept": ["-ons", "chantons", "nous chantons"],
-                    "answer_mode": "type",
-                    "hints": ["Regarde l'empreinte de nous.", "Avec danser : nous dans-ons.", "C'est o, n, s."]}],
-         "notebook": "", "success": "Tu as suivi toutes les empreintes !"},
-        {"title": "Le pont de lianes", "emoji": "👣", "mode": "together",
-         "story": "Chaque bonne réponse pose une planche sur le pont.",
-         "goal": "Conjuguer jouer avec la même technique.", "strategy": "Garder le radical, changer l'empreinte",
-         "demo": [],
-         "items": [{"prompt": "je jou…", "answer": "je joue", "accept": ["joue", "e"], "answer_mode": "type",
-                    "hints": ["Le radical est jou-.", "je chante → je jou…", "jou + e"]},
-                   {"prompt": "nous jou…", "answer": "nous jouons", "accept": ["jouons", "ons"], "answer_mode": "type",
-                    "hints": ["Regarde l'empreinte de « nous » sur l'épreuve 1.", "nous chantons → nous jou…", "jou + ons"]},
-                   {"prompt": "vous jou…", "answer": "vous jouez", "accept": ["jouez", "ez"], "answer_mode": "type",
-                    "hints": ["L'empreinte de vous finit par z.", "vous chantez → vous jou…", "jou + ez"]}],
-         "notebook": "", "success": "Le pont est réparé !"},
-        {"title": "L'œuf mystère", "emoji": "🥚", "mode": "solo",
-         "story": "L'œuf éclora quand tu auras dit et écrit tes 3 phrases.",
+                    "hints": ["Regarde les trois premières lignes du tableau.", "Commence par « je chant… » et ajoute -e.",
+                              "On le dit ensemble : je chant-e."],
+                    "explain": "Ces trois formes se prononcent pareil : c'est l'écrit qui change (-e, -es, -e)."}],
+         "notebook": "", "success": "Tu connais la règle !",
+         "takeaway": "Radical + terminaison : chant- ne bouge pas, la fin change avec la personne."},
+        {"title": "À deux avec Pistache", "emoji": "🤝", "mode": "together",
+         "story": "Pistache essaie avec jouer. Aide-le à ne pas se tromper !",
+         "goal": "Conjuguer jouer avec la même méthode.", "strategy": "Je garde le radical, je change la terminaison",
+         "lesson": {"rule": "Même méthode pour tous les verbes en -er.", "table": [["jouer", "jou[er]"], ["radical", "jou-"]],
+                    "steps": [], "tip": "Trouve d'abord le radical, ensuite la personne."},
+         "items": [{"prompt": "nous jou…", "answer": "nous jouons", "accept": ["jouons", "ons", "-ons"], "answer_mode": "type",
+                    "hints": ["Le radical est jou-.", "nous chantons → nous jou…", "jou + ons"],
+                    "explain": "jou- + -ons = nous jouons."},
+                   {"prompt": "Pistache a écrit « vous jouer ». Quelle est la bonne forme ?", "answer": "vous jouez",
+                    "accept": [], "answer_mode": "choose", "choices": ["vous jouer", "vous jouez", "vous jouons"],
+                    "hints": ["« jouer » avec -er, c'est l'infinitif, pas le présent.", "Regarde la ligne « vous ».", "vous + -ez"],
+                    "explain": "Avec vous, la terminaison est -ez. « jouer » (-er) est l'infinitif : ça s'entend pareil, mais ça ne s'écrit pas pareil !"},
+                   {"prompt": "ils jou…", "answer": "ils jouent", "accept": ["jouent", "ent", "-ent"], "answer_mode": "type",
+                    "hints": ["Ça ne s'entend pas, mais ça s'écrit.", "ils chantent → ils jou…", "jou + ent"],
+                    "explain": "Avec ils, -ent est muet : on dit « jou », on écrit « jouent »."}],
+         "notebook": "", "success": "Pistache a tout bon grâce à toi !",
+         "takeaway": "-ez pour vous, -ent muet pour ils : on ne les entend pas toujours, on les écrit quand même."},
+        {"title": "Mes phrases", "emoji": "✍️", "mode": "solo",
+         "story": "Maintenant c'est toi l'expert : invente tes phrases.",
          "goal": "Écrire 3 phrases avec nous.", "strategy": "Dire d'abord, écrire ensuite",
-         "demo": [],
+         "lesson": {"rule": "nous + verbe en -ons.", "table": [], "steps": ["Je dis ma phrase.", "Je l'écris mot par mot.",
+                                                                            "Je vérifie la terminaison -ons."], "tip": ""},
          "items": [{"prompt": "Invente une phrase avec « nous » et un verbe en -er, dis-la à voix haute.",
                     "answer": "Nous jouons au ballon.", "accept": [], "answer_mode": "say",
-                    "hints": ["Qui ? nous. Que fait-on ? un verbe en -er.", "Nous mangeons une pomme.", "Nous … au parc."]},
+                    "hints": ["Qui ? nous. Que fait-on ? un verbe en -er.", "Nous mangeons une pomme.", "Nous … au parc."],
+                    "explain": "Vérifie : ton verbe finit bien par -ons ?"},
                    {"prompt": "Écris tes 3 phrases sur ton cahier.", "answer": "3 phrases avec nous + verbe en -ons",
                     "accept": [], "answer_mode": "notebook",
-                    "hints": ["Une phrase commence par une majuscule.", "Nous dansons dans le salon.", "Dis-la, puis écris-la mot par mot."]}],
-         "notebook": "Les 3 phrases avec « nous ».", "success": "L'œuf a éclos !"},
+                    "hints": ["Une phrase commence par une majuscule.", "Nous dansons dans le salon.", "Dis-la, puis écris-la mot par mot."],
+                    "explain": "Relis chaque phrase : majuscule, point, et -ons après nous."}],
+         "notebook": "Les 3 phrases avec « nous ».", "success": "Mission accomplie !",
+         "takeaway": "Avant d'écrire, je dis ma phrase ; après, je vérifie la terminaison."},
     ]
     if energy == "tired":
         trials = [trials[0], trials[2]]
     return {
-        "title": "Le Volcan des verbes", "intro": "Bébé Tricé a perdu sa maman près du volcan. On suit ses traces avec {enfant} ?",
-        "companion": "Bébé Tricé", "material": ["Cahier du jour", "Crayon et gomme"],
+        "title": "Le Volcan des verbes", "intro": "On part en mission avec {enfant} : trois épreuves sur le présent des verbes en -er !",
+        "companion": "", "material": ["Cahier du jour", "Crayon et gomme"],
         "trials": trials,
-        "breaks": [{"emoji": "🦒", "text": "Marche comme un diplodocus : 10 grands pas."},
+        "breaks": [{"emoji": "🦒", "text": "Marche comme un grand dinosaure : 10 grands pas."},
                    {"emoji": "🖐️", "text": "Secoue les mains et fais 5 cercles avec les poignets."},
                    {"emoji": "🌋", "text": "Souffle sur le volcan : inspire 4, souffle 6."}],
-        "reward": {"name": "Bébé Tricé cristal", "emoji": "🦕"},
-        "parent": {"focus": "La terminaison -ons avec « nous ».", "tip": "Faites-lui trouver 3 autres verbes avec la même empreinte.",
+        "reward": {"name": "Cristal des verbes", "emoji": "💎"},
+        "parent": {"focus": "La terminaison -ons avec « nous », -ez avec « vous » (à ne pas confondre avec l'infinitif -er).",
+                   "tip": "Faites-lui trouver 3 autres verbes en -er à conjuguer avec « nous ».",
                    "answers": "je joue, tu joues, il joue, nous jouons, vous jouez, ils jouent"},
     }
