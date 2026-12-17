@@ -39,6 +39,37 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
   une mise à jour) ; le désactiver donne un accès libre aux bonus.
 - Nom et couleur de la mascotte.
 
+## Les missions devoirs
+
+Une page pour l'ordinateur (ou une tablette, un téléphone), à l'adresse `/missions/` : un devoir devient
+une courte aventure vécue avec Pistache.
+
+1. **Le devoir** : photo glissée sur la page, photo prise depuis l'app des parents (onglet **Devoirs**,
+   elle arrive toute seule sur l'ordinateur), ou consigne tapée. Claude lit la consigne et dit ce qu'il a
+   compris ; un adulte vérifie ou corrige.
+2. **L'univers** : l'enfant choisit (dinosaures, monde en cubes, créatures de poche, foot, basket,
+   animaux, licornes, espace). Des univers génériques et originaux, sans personnage de marque.
+3. **Le camp de base** : l'énergie du moment (fatigué = mission plus courte, plus d'oral), le sac à
+   préparer, une respiration, puis le plan des épreuves.
+4. **Les épreuves** : « je te montre », puis « on fait ensemble », puis « tu fais seul·e ». Réponse
+   tapée, dite à voix haute (puis comparée à un exemple), ou écrite sur le cahier quand l'école le
+   demande. Trois indices gradués, jamais la réponse d'emblée ; « C'est trop dur » découpe la marche ;
+   pause mouvement entre les épreuves ; on peut s'arrêter, la mission attend.
+5. **Le trésor** rejoint le **coffre-fort** de l'enfant, avec la raison pour laquelle il a été gagné.
+
+Les parents règlent la classe, les difficultés de l'enfant (texte libre) et les aménagements dans
+l'onglet **Devoirs**, et y lisent le compte rendu de chaque mission : indices utilisés, ce qui a bloqué,
+une piste pour aider, les réponses attendues.
+
+**Données.** La photo est envoyée une fois à Claude (Anthropic) puis oubliée : seul ce qui a été lu est
+gardé. Le prénom ne part jamais : Claude écrit `{enfant}` et la page remet le prénom ; dans le texte des
+difficultés, le prénom et les surnoms sont remplacés par « l'enfant » avant l'envoi. Modèle :
+`claude-opus-5-5`, avec la même clé `ANTHROPIC_API_KEY` que la voix de Pistache. Sans clé, la page le
+dit ; `SAVEPOINTS_MISSIONS_FAKE=1` répond avec un devoir d'exemple pour essayer en local.
+
+**Appairer l'ordinateur.** La page utilise la clé de l'app des parents : depuis un téléphone appairé,
+Réglages › Ajouter un téléphone, puis ouvrir le lien sur l'ordinateur.
+
 ## Comment c'est fait
 
 ```

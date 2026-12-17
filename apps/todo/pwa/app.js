@@ -282,6 +282,95 @@ $app.addEventListener('click', async (e) => {
   await api('/api/tasks/order', 'PUT', { ids: [...list.querySelectorAll(':scope > li[data-id]')].map((x) => Number(x.dataset.id)) });
 }, true);
 
+// ------------------------------------------------------------------ homework missions (devoirs)
+
+const GRADES = ['CP', 'CE1', 'CE2', 'CM1', 'CM2'];
+const ACCOM = {
+  oralFirst: ["Oral d'abord", "écrire seulement ce que l'école demande"],
+  shortTrials: ['Épreuves courtes', '5 minutes environ chacune'],
+  movementBreaks: ['Pause mouvement', 'entre les épreuves, mains incluses'],
+  hintsFirst: ['Indices avant la réponse', '3 niveaux, jamais la réponse d\'emblée'],
+  visibleTimer: ['Minuteur visible', 'peut stresser certains enfants'],
+};
+const STATUS = { reading: '👀 lecture…', read: '✅ lu', building: '🛠️ préparation…', ready: '🎒 prête', active: '▶️ en cours', done: '🏁 finie', failed: '⚠️ erreur' };
+
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve({ media_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] });
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function homework() {
+  const [profile, list, info, vault] = await Promise.all([api('/api/missions/profile'), api('/api/missions'),
+    api('/api/missions/info'), api('/api/treasures')]);
+  const report = (m) => {
+    const r = m.report;
+    const mi = m.mission;
+    const mins = r?.startedAt && r?.endedAt ? Math.round((new Date(r.endedAt) - new Date(r.startedAt)) / 60000) : null;
+    const t = vault.items.find((x) => x.missionId === m.id);
+    return `<li class="task"><span class="ico">${esc(mi?.trials?.[0]?.emoji || '📚')}</span>
+      <span class="title">${esc(mi?.title || m.reading?.notion || 'Devoir')}<small>${STATUS[m.status] || m.status} · ${new Date(m.createdAt).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}${mins ? ` · ${mins} min` : ''}${m.error ? ' · ' + esc(m.error) : ''}</small>
+      ${r ? `<small>${r.trials.map((x) => `${esc(x.title)} : ${x.hints ? '💡 ' + x.hints : 'seul·e'}`).join(' · ')}${r.tooHard ? ` · 😣 ${r.tooHard}` : ''}${r.pauses ? ` · 🤸 ${r.pauses}` : ''}</small>` : ''}
+      ${mi?.parent && r ? `<small>🎯 <b>À regarder ensemble :</b> ${esc(r.hardest ? `« ${r.hardest} » · ` : '')}${esc(mi.parent.focus)} ${esc(mi.parent.tip)}</small>` : ''}
+      ${r?.helped?.length ? `<small>💬 Ce qui a aidé : ${r.helped.map(esc).join(', ')}</small>` : ''}
+      ${mi?.parent?.answers ? `<details><summary class="muted">Réponses attendues</summary><small>${esc(mi.parent.answers)}</small></details>` : ''}
+      ${t ? `<small>${esc(t.emoji)} ${esc(t.name)} <button type="button" class="link danger" data-untreasure="${t.id}">Retirer ce trésor</button></small>` : ''}
+      </span></li>`;
+  };
+  $app.innerHTML = `
+    <section class="card"><h2>📷 Un devoir à transformer</h2>
+      <p class="muted">Prends la consigne en photo : la mission s'ouvre sur l'ordinateur, dans <a href="/missions/">Missions</a>. La photo est lue par Claude puis effacée.</p>
+      <label class="button primary" style="display:block;text-align:center">Prendre la photo<input type="file" accept="image/*" capture="environment" id="hw-photo" hidden></label>
+      ${info.status !== 'on' && info.status !== 'fake' ? `<p class="muted">⚠️ ${esc(info.status)}</p>` : ''}
+    </section>
+    <section class="card"><h2>Missions</h2>
+      <ul class="tasks">${list.map(report).join('') || '<li class="muted">Pas encore de mission.</li>'}</ul>
+    </section>
+    <section class="card"><h2>Profil missions</h2>
+      <form id="hw-profile" class="stack">
+        <label>Classe<select name="grade">${GRADES.map((g) => `<option ${g === profile.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+        <label>Ce qui est difficile pour l'enfant<textarea name="difficulties" rows="4" maxlength="1200" placeholder="Ex. : fatigue vite quand il faut beaucoup écrire, se décourage si l'exercice paraît long d'un coup.">${esc(profile.difficulties)}</textarea></label>
+        <p class="muted">Envoyé à Claude pour adapter les missions, avec le prénom remplacé par « l'enfant ». Le prénom, lui, ne quitte jamais la tablette.</p>
+        ${Object.entries(ACCOM).map(([k, [label, sub]]) => `<label class="switch"><input type="checkbox" name="${k}" ${profile[k] ? 'checked' : ''}> ${label} <small class="muted">· ${sub}</small></label>`).join('')}
+        <label>Durée max d'une séance (minutes)<input type="number" name="maxMinutes" min="10" max="60" value="${profile.maxMinutes}"></label>
+        <button type="submit">Enregistrer</button>
+      </form>
+    </section>`;
+  document.getElementById('hw-photo').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    toast('Envoi de la photo…');
+    try {
+      await api('/api/missions', 'POST', { image: await shrinkPhoto(f) });
+      toast('Photo envoyée : ouvre Missions sur l\'ordinateur ✔');
+      homework();
+    } catch (_) { /* toast shown */ }
+  });
+  document.getElementById('hw-profile').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const body = { grade: f.get('grade'), difficulties: f.get('difficulties'), maxMinutes: Number(f.get('maxMinutes')) };
+    for (const k of Object.keys(ACCOM)) body[k] = f.has(k);
+    await api('/api/missions/profile', 'PUT', body);
+    toast('Profil enregistré ✔');
+  });
+  $app.querySelectorAll('[data-untreasure]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Retirer ce trésor du coffre-fort ?')) return;
+    await api(`/api/treasures/${b.dataset.untreasure}`, 'DELETE');
+    homework();
+  }));
+}
+
 // ------------------------------------------------------------------ settings: notifications, devices, mascot
 
 async function settings() {
@@ -443,7 +532,7 @@ $tabs.addEventListener('click', (e) => {
   if (b) show(b.dataset.tab);
 });
 
-const SCREENS = { today, add, plan, settings };
+const SCREENS = { today, add, plan, homework, settings };
 async function show(name) {
   tab = name;
   $tabs.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false'));

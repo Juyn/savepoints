@@ -11,6 +11,7 @@ Des petits outils faits maison pour aider un enfant au quotidien. Ils ont été 
 | Outil | Ce qu'il fait | État |
 |---|---|---|
 | [**Todo à mascotte**](apps/todo) | Les routines et les tâches de l'enfant sur la tablette du salon. Une mascotte réagit à ce qui est fait, et des bonus remplissent une cagnotte d'étoiles. Les parents gèrent tout depuis une petite app sur leur téléphone. | En service à la maison |
+| [**Missions devoirs**](apps/todo/README.md#les-missions-devoirs) | Les devoirs transformés en courtes aventures avec Pistache, sur l'ordinateur : préparation, épreuves avec indices gradués, pauses, et un coffre-fort de trésors. Les parents règlent la classe et les aménagements. | Première version |
 
 D'autres outils viendront s'ajouter dans `apps/`.
 

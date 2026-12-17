@@ -1,5 +1,5 @@
 // Service worker: offline shell + push notifications.
-const CACHE = 'savepoints-v1';
+const CACHE = 'savepoints-v2';
 const SHELL = ['/', '/app.css', '/app.js', '/vendor/qrcode.js', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
