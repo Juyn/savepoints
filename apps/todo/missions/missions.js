@@ -80,7 +80,7 @@ function dress(world) {
   layer?.remove();
   layer = document.createElement('div');
   layer.className = 'gear'; layer.dataset.world = world;
-  layer.innerHTML = `<div class="${g.head[0]}">${g.head[1]}</div><div class="hand">${g.hand}</div>`;
+  layer.innerHTML = `${g.head ? `<div class="${g.head[0]}">${g.head[1]}</div>` : ''}<div class="hand">${g.hand}</div>`;
   mascot.host.append(layer);
 }
 

@@ -186,9 +186,6 @@ const px = (cells, size, colors) => cells.map((row, y) => [...row].map((c, x) =>
 const ball = (fill, seams) => `<circle cx="50" cy="50" r="30" fill="${fill}" ${L}/>${seams}`;
 export const GEAR = {
   minecraft: {
-    head: ['hat', `<svg viewBox="0 0 100 60"><g shape-rendering="crispEdges" transform="translate(26 4)">${px([
-      'gggggggg', 'gGgggGgg', 'dgdGgdgd', 'dddddddd', 'dDdddDdd', 'ddDdddDd', 'dddDdddd'], 6.5, { g: '#6cbf44', G: '#52a032', d: '#8a5d36', D: '#6b4628' })}
-      <rect width="52" height="45.5" fill="none" stroke="#2a2340" stroke-width="2.5"/></g></svg>`],
     hand: `<svg viewBox="0 0 100 100"><g shape-rendering="crispEdges">${px([
       '...ccccc..', '..cCCCCCc.', '.....cbCc.', '....b.cCc.', '...b...cc.', '..b.......', '.b........', 'b.........'], 10, { c: '#2fd4c9', C: '#bafcf6', b: '#7a5532' })}</g></svg>`,
   },
