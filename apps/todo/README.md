@@ -189,7 +189,9 @@ Plusieurs valeurs sont propres à notre maison et sont à adapter : le nom de do
 - `ERR_ADDRESS_UNREACHABLE` alors que l'écran de la tablette marche : l'écran est servi par la
   tablette elle-même, il ne dit rien de son Wi-Fi. Vu sur une Surface Go : sa puce Wi-Fi (pilote
   ath10k) se fige tout en restant « connectée » pour le routeur. `deploy/wifi-watchdog.sh` relance
-  le pilote. Vérifier depuis un autre appareil avec un `ping` de l'adresse de la tablette.
+  le pilote. Il le relance aussi quand la tablette n'entend plus les broadcasts du réseau pendant
+  3 minutes de suite (symptôme : injoignable depuis les autres appareils alors qu'elle joint
+  encore la box) ; à vérifier avec `journalctl -u wifi-watchdog`. Vérifier depuis un autre appareil avec un `ping` de l'adresse de la tablette.
 - L'écran de la tablette ne réagit plus au toucher alors que Chromium tourne : la puce tactile
   (ELAN9038, sur le bus i2c) arrête de répondre, l'écran paraît figé. Une règle udev
   (`deploy/91-touch-i2c-awake.rules`) empêche le contrôleur I2C de se mettre en veille, et
