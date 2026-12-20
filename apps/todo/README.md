@@ -27,6 +27,7 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
   bouton affiche 🔒 et explique quelle routine il reste à finir et combien de tâches restent.
 - La nuit, un toucher sur la vue ouvre « Pistache est en train de faire dodo… » avec un code à
   4 chiffres. Elle se reverrouille après 5 min sans toucher l'écran ; 5 codes faux → 1 min d'attente.
+- Pendant les vacances, les routines n'affichent plus les tâches de l'école.
 
 **Pour les parents, sur le téléphone** (app web installable, sans compte ni mot de passe)
 - La journée en direct : ce qui est fait, ce qui reste, l'humeur de la mascotte ; cocher ou
@@ -41,6 +42,10 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
   une mise à jour) ; le désactiver donne un accès libre aux bonus.
 - Carte « Nuit de Pistache » : les horaires de chaque jour (ou pas de verrou), par défaut
   22:00 → 07:30 ; actif seulement une fois un code choisi.
+- Case « Associée à l'école » sur les routines et les tâches ponctuelles, et carte « Vacances » :
+  des périodes du… au… (les deux jours inclus), plusieurs à l'avance. Pendant les vacances, les
+  tâches de l'école quittent la journée (tableau, rappels, verrou des bonus) et une routine laissée
+  vide est cachée ; les jours passés ne sont pas réécrits.
 - Nom et couleur de la mascotte.
 
 ## Comment c'est fait

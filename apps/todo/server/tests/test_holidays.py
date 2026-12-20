@@ -127,7 +127,25 @@ class DayFiltering(Base):
         self.holiday()
         slots, _ = build_day(self.db, MONDAY)
         lock = bonus_lock(slots, now, "after_routine")
-        self.assertTrue(lock is None or lock["slot"] != "ecole")
+        self.assertEqual(lock, {"slot": "matin", "label": "Matin", "remaining": 5})
+
+    def test_notifier_sends_nothing_for_hidden_school_slot(self):
+        from savepoints_todo.notifier import Notifier
+
+        class FakeVapid:
+            public_key = "x"
+
+        self.db.execute("UPDATE tasks SET school = 1 WHERE slot_key = 'ecole'")
+        sent = []
+        n = Notifier(self.db, FakeVapid(), sender=lambda v, sub, msg: sent.append(msg))
+        token, _ = store.create_pairing(self.db)
+        key = store.pair(self.db, token, "A")
+        dev = store.device_for_key(self.db, key)
+        store.set_push(self.db, dev["id"], {"endpoint": "https://push.example/1", "keys": {"p256dh": "p", "auth": "a"}})
+        self.holiday()
+        for hm in ((17, 50), (18, 5), (18, 20)):
+            n.tick(datetime(2026, 12, 14, *hm))
+        self.assertEqual([m["body"] for m in sent], [])
 
     def test_voice_context_skips_hidden_school_slot(self):
         from savepoints_todo.__main__ import voice_context

@@ -176,7 +176,7 @@ async function add() {
     </form>
     <section class="card"><h2>Tâches prévues</h2>
       <ul class="tasks">${tasks.map((t) => `<li class="task"><span class="ico">${esc(t.icon)}</span>
-        <span class="title">${esc(t.title)}<small>${t.repeat.length ? 'Chaque ' + t.repeat.map((d) => DAYS[d]).join(', ') : new Date(t.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${t.slot ? ' · ' + esc((ss.find((s) => s.key === t.slot) || {}).label || t.slot) : ''}</small></span>
+        <span class="title">${esc(t.title)}<small>${t.repeat.length ? 'Chaque ' + t.repeat.map((d) => DAYS[d]).join(', ') : new Date(t.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${t.slot ? ' · ' + esc((ss.find((s) => s.key === t.slot) || {}).label || t.slot) : ''}${t.school ? ' · école' : ''}</small></span>
         <button type="button" class="link danger" data-delete="${t.id}">Supprimer</button></li>`).join('') || '<li class="muted">Aucune.</li>'}</ul>
     </section>`;
   const f = document.getElementById('add');
@@ -300,6 +300,11 @@ const NIGHT_DAYS = [['mon', 'Lundi'], ['tue', 'Mardi'], ['wed', 'Mercredi'], ['t
   ['sat', 'Samedi'], ['sun', 'Dimanche']];
 
 // « du 19/12 au 4/1 », with the year only when a bound isn't in the current year.
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function periodText(p) {
   const year = new Date().getFullYear();
   const d = (iso) => {
@@ -358,7 +363,7 @@ async function settings() {
       </form>`}
     </section>
     <section class="card"><h2>Vacances</h2>
-      ${!holidays ? '<p class="muted">Indisponible pour le moment.</p>' : `<ul class="tasks" id="holidays">${holidays.periods.map((p, i) => `<li class="task"><span class="title">${esc(periodText(p))}</span>
+      ${!holidays ? '<p class="muted">Indisponible pour le moment.</p>' : `<ul class="tasks" id="holidays">${holidays.periods.map((p, i) => [p, i]).filter(([p]) => p.to >= localToday()).map(([p, i]) => `<li class="task"><span class="title">${esc(periodText(p))}</span>
           <button type="button" class="link danger" data-holiday-del="${i}">Supprimer</button></li>`).join('') || '<li class="muted">Aucune période.</li>'}</ul>
         <form id="holiday-add" class="row inline">
           <input type="date" name="from" required aria-label="Début">
