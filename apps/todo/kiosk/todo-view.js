@@ -64,7 +64,11 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   const stage = $('.sp-stage');
   let state = null;
   let activeSlot = null;
-  let sheet = null; // { kind: 'bonus' } | { kind: 'locked' } | { kind: 'confirm', task } | { kind: 'steps', task, done:Set }
+  let sheet = null; // { kind: 'bonus' } | { kind: 'locked' } | { kind: 'night' } | { kind: 'confirm', task } | { kind: 'steps', task, done:Set }
+  let nightOpen = false;   // unlocked by the PIN; relocks after NIGHT_IDLE_MS without a touch
+  let nightTimer = null;
+  let nightPin = '';
+  let nightBusy = false;
   let flying = 0;   // stars on their way to the jar: the counter catches up as each one lands
 
   // ------------------------------------------------------------ data
@@ -522,7 +526,15 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // A bonus sheet (catalog or confirmation of a catalog task) turns into the lock notice when the lock
   // appears, and the notice turns back into the catalog when it falls. Routine-task sheets are left alone.
   function syncSheet() {
+    if (!state.nightLock) {
+      nightOpen = false;
+      clearTimeout(nightTimer);
+      if (sheet?.kind === 'night') closeSheet();
+    } else if (!nightOpen && sheet && sheet.kind !== 'night') {
+      openSheet({ kind: 'night' });
+    }
     if (!sheet) return;
+    if (sheet.kind === 'night') return;                  // keep the digits typed so far
     const isBonusSheet = sheet.kind === 'bonus'
       || (sheet.kind === 'confirm' && state.bonusCatalog.some((t) => t.id === sheet.task?.id));
     if (state.bonusLock && isBonusSheet) openSheet({ kind: 'locked' });
@@ -557,6 +569,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     el.hidden = false;
     if (s.kind === 'bonus') renderBonus();
     else if (s.kind === 'locked') renderLocked();
+    else if (s.kind === 'night') renderNight();
     else if (s.kind === 'confirm') renderConfirm();
     else renderSteps();
   }
@@ -596,6 +609,83 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
           Encore <b>${remaining} tâche${remaining > 1 ? 's' : ''}</b> !</p>
       </div>`;
   }
+
+  // ------------------------------------------------------------ night lock
+
+  const NIGHT_IDLE_MS = 300000;
+
+  function armNightTimer() {
+    clearTimeout(nightTimer);
+    nightTimer = setTimeout(() => { nightOpen = false; }, NIGHT_IDLE_MS);
+  }
+
+  function renderNight() {
+    nightPin = '';
+    nightBusy = false;
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
+    const label = { clear: '✕', back: '⌫' };
+    const aria = { clear: 'effacer', back: 'effacer le dernier chiffre' };
+    $('.sp-sheet').innerHTML = `
+      <div class="sp-sheet-box sp-night">
+        <header class="sp-head"><h2 class="sp-title">😴 Pistache est en train de faire dodo…</h2>
+          <button type="button" class="sp-close" aria-label="Fermer">✕</button></header>
+        <p class="sp-hint">laissons-la dormir !</p>
+        <div class="sp-pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <p class="sp-night-msg" role="status"></p>
+        <div class="sp-keypad">${keys.map((k) => `
+          <button type="button" class="sp-key" data-key="${k}"${aria[k] ? ` aria-label="${aria[k]}"` : ''}>${label[k] || k}</button>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function paintPin() {
+    $('.sp-pin-dots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('sp-on', i < nightPin.length));
+  }
+
+  async function nightKey(k) {
+    if (nightBusy || sheet?.kind !== 'night') return;
+    const msg = $('.sp-night-msg');
+    msg.textContent = '';
+    if (k === 'clear') nightPin = '';
+    else if (k === 'back') nightPin = nightPin.slice(0, -1);
+    else if (nightPin.length < 4) nightPin += k;
+    paintPin();
+    if (nightPin.length < 4) return;
+
+    nightBusy = true;
+    let status = 0;
+    try {
+      const r = await fetch(`${api}/api/night-unlock`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: nightPin }),
+      });
+      status = r.status;
+    } catch (e) { /* network down: treated as a refusal */ }
+    if (sheet?.kind !== 'night') return;                 // the lock fell meanwhile and closed the sheet
+    nightBusy = false;
+    if (status === 200) {
+      nightOpen = true;
+      armNightTimer();
+      return closeSheet();
+    }
+    nightPin = '';
+    paintPin();
+    if (status === 429) msg.textContent = 'Réessaie dans une minute';
+    const dots = $('.sp-pin-dots');
+    dots.classList.remove('sp-shake'); void dots.offsetWidth; dots.classList.add('sp-shake');
+  }
+
+  // While the night lock is on and not unlocked, a touch anywhere only opens the PIN sheet: it never
+  // reaches Pistache (no wake) nor the tasks. Once unlocked, any touch keeps the view open.
+  function nightGuard(e) {
+    if (!state?.nightLock) return;
+    if (nightOpen) { if (e.type === 'pointerdown') armNightTimer(); return; }
+    if (sheet?.kind === 'night' && e.target.closest('.sp-sheet')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'click') openSheet({ kind: 'night' });
+  }
+  root.addEventListener('pointerdown', nightGuard, { capture: true });
+  root.addEventListener('click', nightGuard, { capture: true });
 
   // Every bonus asks the same question before it counts: the child always knows what a touch does.
   function renderConfirm() {
@@ -656,6 +746,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // ------------------------------------------------------------ interactions
 
   root.addEventListener('click', (e) => {
+    const key = e.target.closest('[data-key]');
+    if (key) return nightKey(key.dataset.key);
     if (e.target.closest('.sp-qr-close') || e.target.classList.contains('sp-pairing')) {
       const el = $('.sp-pairing');
       qrDismissed = el.dataset.url;
@@ -768,6 +860,9 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       root.classList.toggle('sp-hidden', !colourWanted());
     },
     visit,                                               // visit('papillon'): calls a visitor now (tests)
-    destroy: () => { clearInterval(timer); disarm(); seen.disconnect(); pageWatch?.disconnect(); mascot?.dispose(); mascot = null; },
+    destroy: () => {
+      clearInterval(timer); clearTimeout(nightTimer);
+      root.removeEventListener('pointerdown', nightGuard, { capture: true });
+      root.removeEventListener('click', nightGuard, { capture: true }); disarm(); seen.disconnect(); pageWatch?.disconnect(); mascot?.dispose(); mascot = null; },
   };
 }
