@@ -284,9 +284,12 @@ $app.addEventListener('click', async (e) => {
 
 // ------------------------------------------------------------------ settings: notifications, devices, mascot
 
+const NIGHT_DAYS = [['mon', 'Lundi'], ['tue', 'Mardi'], ['wed', 'Mercredi'], ['thu', 'Jeudi'], ['fri', 'Vendredi'],
+  ['sat', 'Samedi'], ['sun', 'Dimanche']];
+
 async function settings() {
-  const [me, devices, b, child, voice] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board'),
-    api('/api/child'), api('/api/voice')]);
+  const [me, devices, b, child, voice, night] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board'),
+    api('/api/child'), api('/api/voice'), api('/api/night-lock')]);
   let nicknames = [...child.nicknames];
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   $app.innerHTML = `
@@ -320,6 +323,17 @@ async function settings() {
       <label class="switch"><input type="checkbox" id="bonus-access" ${b.bonusAccess !== 'free' ? 'checked' : ''}> Bonus seulement une fois la routine finie</label>
       <p class="muted">Sinon, les tâches bonus restent accessibles à tout moment.</p>
       <p class="muted" id="voice-status">${voiceText(voice)}</p>
+    </section>
+    <section class="card"><h2>Nuit de Pistache</h2>
+      <form id="night" class="stack">
+        ${NIGHT_DAYS.map(([k, label]) => `<div class="row" data-day="${k}"><label class="switch"><input type="checkbox" name="on-${k}" ${night.days[k] ? 'checked' : ''}> ${label}</label>
+          <input type="time" name="start-${k}" value="${night.days[k]?.start ?? '22:00'}" aria-label="${label} : début">
+          <input type="time" name="end-${k}" value="${night.days[k]?.end ?? '07:30'}" aria-label="${label} : fin"></div>`).join('')}
+        <label>Code<input name="pin" inputmode="numeric" maxlength="4" pattern="\\d{4}" autocomplete="off"
+          placeholder="${night.pinSet ? '••••' : 'Choisir un code'}"></label>
+        ${night.pinSet ? '' : '<p class="muted">Le verrou n\'est actif qu\'avec un code.</p>'}
+        <button type="submit">Enregistrer</button>
+      </form>
     </section>
     <section class="card"><h2>La mascotte</h2>
       <form id="mascot" class="stack">
@@ -358,6 +372,22 @@ async function settings() {
       return;
     }
     toast('Enregistré');
+  });
+  document.getElementById('night').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const body = { days: {} };
+    for (const [k] of NIGHT_DAYS) {
+      body.days[k] = f[`on-${k}`].checked ? { start: f[`start-${k}`].value, end: f[`end-${k}`].value } : null;
+    }
+    const pin = f.pin.value.trim();
+    if (pin) {
+      if (!/^\d{4}$/.test(pin)) return toast('Le code doit faire 4 chiffres');
+      body.pin = pin;
+    }
+    try { await api('/api/night-lock', 'PUT', body); } catch { return; }   // api() already toasted the error
+    toast('Enregistré');
+    settings();
   });
   document.getElementById('pair-new').addEventListener('click', async () => {
     const p = await api('/api/pairing', 'POST');
