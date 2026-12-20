@@ -129,6 +129,14 @@ class DayFiltering(Base):
         lock = bonus_lock(slots, now, "after_routine")
         self.assertTrue(lock is None or lock["slot"] != "ecole")
 
+    def test_voice_context_skips_hidden_school_slot(self):
+        from savepoints_todo.__main__ import voice_context
+        self.db.execute("UPDATE tasks SET school = 1 WHERE slot_key = 'ecole'")
+        now = datetime(2026, 12, 14, 10, 0)
+        self.assertIn("Retour d'école", voice_context(self.db, now)["routines"])
+        self.holiday()
+        self.assertNotIn("Retour d'école", voice_context(self.db, now)["routines"])
+
     def test_board_holiday_flag(self):
         self.assertIs(board(self.db, datetime(2026, 12, 14, 10, 0))["holiday"], False)
         self.holiday()

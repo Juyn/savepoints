@@ -45,12 +45,17 @@ def open_db() -> Database:
     return db
 
 
+def voice_context(db: Database, now) -> dict:
+    """What the mascot's voice may talk about: today's routines (holiday-aware)."""
+    return {"routines": [s.label for s in board_mod.build_day(db, now.date())[0]]}
+
+
 def cmd_serve(args) -> int:
     logging.basicConfig(level=env("SAVEPOINTS_LOG", "INFO"), format="%(asctime)s %(name)s %(levelname)s %(message)s")
     db = open_db()
     vapid = Vapid.load_or_create(data_dir() / "vapid.pem", env("SAVEPOINTS_VAPID_SUBJECT", "mailto:admin@localhost"))
     notifier = Notifier(db, vapid)
-    voice = Voice(db, lambda now: {"routines": [s.label for s in board_mod.slots_for(db, now.date())]})
+    voice = Voice(db, lambda now: voice_context(db, now))
     host = env("SAVEPOINTS_HOST", "localhost")
     public_port = int(env("SAVEPOINTS_PUBLIC_PORT", "443"))
     dev_port = env("SAVEPOINTS_DEV_HTTP_PORT")
