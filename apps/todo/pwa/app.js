@@ -289,7 +289,7 @@ const NIGHT_DAYS = [['mon', 'Lundi'], ['tue', 'Mardi'], ['wed', 'Mercredi'], ['t
 
 async function settings() {
   const [me, devices, b, child, voice, night] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board'),
-    api('/api/child'), api('/api/voice'), api('/api/night-lock')]);
+    api('/api/child'), api('/api/voice'), api('/api/night-lock').catch(() => null)]);
   let nicknames = [...child.nicknames];
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   $app.innerHTML = `
@@ -325,15 +325,15 @@ async function settings() {
       <p class="muted" id="voice-status">${voiceText(voice)}</p>
     </section>
     <section class="card"><h2>Nuit de Pistache</h2>
-      <form id="night" class="stack">
+      ${!night ? '<p class="muted">Indisponible pour le moment.</p>' : `<form id="night" class="stack">
         ${NIGHT_DAYS.map(([k, label]) => `<div class="row" data-day="${k}"><label class="switch"><input type="checkbox" name="on-${k}" ${night.days[k] ? 'checked' : ''}> ${label}</label>
-          <input type="time" name="start-${k}" value="${night.days[k]?.start ?? '22:00'}" aria-label="${label} : début">
-          <input type="time" name="end-${k}" value="${night.days[k]?.end ?? '07:30'}" aria-label="${label} : fin"></div>`).join('')}
-        <label>Code<input name="pin" inputmode="numeric" maxlength="4" pattern="\\d{4}" autocomplete="off"
+          <input type="time" name="start-${k}" value="${esc(night.days[k]?.start ?? '22:00')}" aria-label="${label} : début">
+          <input type="time" name="end-${k}" value="${esc(night.days[k]?.end ?? '07:30')}" aria-label="${label} : fin"></div>`).join('')}
+        <label>Code<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"
           placeholder="${night.pinSet ? '••••' : 'Choisir un code'}"></label>
         ${night.pinSet ? '' : '<p class="muted">Le verrou n\'est actif qu\'avec un code.</p>'}
         <button type="submit">Enregistrer</button>
-      </form>
+      </form>`}
     </section>
     <section class="card"><h2>La mascotte</h2>
       <form id="mascot" class="stack">
@@ -373,7 +373,7 @@ async function settings() {
     }
     toast('Enregistré');
   });
-  document.getElementById('night').addEventListener('submit', async (e) => {
+  document.getElementById('night')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
     const body = { days: {} };
