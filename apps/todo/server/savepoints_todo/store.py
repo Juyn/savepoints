@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import secrets
+import threading
 from datetime import date, datetime, timedelta
 
 from . import clock
@@ -17,6 +18,10 @@ NOTIFY_KINDS = {"slot_missed", "slot_done", "bonus_done", "mandatory_reminder"}
 
 class Invalid(ValueError):
     """Bad input from a client: answered with 400."""
+
+
+class TooMany(Invalid):
+    """Too many wrong PINs: answered with 429."""
 
 
 def _now() -> datetime:
@@ -347,6 +352,100 @@ def set_bonus_access(db: Database, data: dict) -> dict:
         raise Invalid("access must be after_routine or free")
     set_setting(db, "bonus_access", access)
     return {"access": access}
+
+
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")   # index = date.weekday()
+DEFAULT_NIGHT = {"start": "22:00", "end": "07:30"}
+PIN_RE = re.compile(r"^\d{4}$")
+PIN_ATTEMPTS = 5
+PIN_LOCKOUT = timedelta(seconds=60)
+
+_pin_failures = 0                       # in memory only: a restart clears it
+_pin_locked_until: datetime | None = None
+_pin_guard = threading.Lock()
+
+
+def reset_night_failures() -> None:
+    global _pin_failures, _pin_locked_until
+    with _pin_guard:
+        _pin_failures, _pin_locked_until = 0, None
+
+
+def _night_days(db: Database) -> dict:
+    stored = get_setting(db, "night_days")
+    if not isinstance(stored, dict) or set(stored) != set(DAYS):
+        return {d: dict(DEFAULT_NIGHT) for d in DAYS}
+    return stored
+
+
+def night_settings(db: Database) -> dict:
+    return {"pinSet": get_setting(db, "night_pin") is not None, "days": _night_days(db)}
+
+
+def _valid_window(w) -> bool:
+    return (isinstance(w, dict) and set(w) == {"start", "end"}
+            and all(isinstance(w[k], str) and HM.match(w[k]) for k in ("start", "end"))
+            and w["start"] != w["end"])
+
+
+def _pin_hash(pin: str, salt: bytes) -> str:
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, 100_000).hex()
+
+
+def set_night_settings(db: Database, data: dict) -> dict:
+    days = data.get("days")
+    pin = data.get("pin")
+    if days is not None:
+        if not isinstance(days, dict) or set(days) != set(DAYS) or not all(
+                w is None or _valid_window(w) for w in days.values()):
+            raise Invalid("bad night schedule")
+    if pin is not None and not (isinstance(pin, str) and PIN_RE.match(pin)):
+        raise Invalid("pin must be 4 digits")
+    if days is not None:
+        set_setting(db, "night_days", {d: (None if days[d] is None else
+                                           {"start": days[d]["start"], "end": days[d]["end"]}) for d in DAYS})
+    if pin is not None:
+        salt = secrets.token_bytes(16)
+        set_setting(db, "night_pin", {"salt": salt.hex(), "hash": _pin_hash(pin, salt)})
+    return night_settings(db)
+
+
+def night_locked(db: Database, now: datetime) -> bool:
+    """True while `now` is inside a night window (and a PIN exists to unlock it)."""
+    if get_setting(db, "night_pin") is None:
+        return False
+    days = _night_days(db)
+    hm = now.strftime("%H:%M")
+    today = days[DAYS[now.weekday()]]
+    if today:
+        start, end = today["start"], today["end"]
+        if end <= start:
+            if hm >= start:
+                return True
+        elif start <= hm < end:
+            return True
+    yesterday = days[DAYS[(now.weekday() - 1) % 7]]
+    return bool(yesterday and yesterday["end"] <= yesterday["start"] and hm < yesterday["end"])
+
+
+def check_night_pin(db: Database, pin, now: datetime) -> bool:
+    """Right PIN or not. After 5 wrong ones in a row, refuses (TooMany) for 60 s without checking."""
+    global _pin_failures, _pin_locked_until
+    with _pin_guard:
+        if _pin_locked_until is not None:
+            if now < _pin_locked_until:
+                raise TooMany("too many wrong pins")
+            _pin_failures, _pin_locked_until = 0, None
+        stored = get_setting(db, "night_pin")
+        ok = (stored is not None and isinstance(pin, str) and PIN_RE.match(pin) is not None
+              and secrets.compare_digest(_pin_hash(pin, bytes.fromhex(stored["salt"])), stored["hash"]))
+        if ok:
+            _pin_failures = 0
+            return True
+        _pin_failures += 1
+        if _pin_failures >= PIN_ATTEMPTS:
+            _pin_locked_until = now + PIN_LOCKOUT
+        return False
 
 
 def hourly_hue(at: datetime) -> int:

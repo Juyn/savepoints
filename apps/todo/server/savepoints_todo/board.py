@@ -289,6 +289,7 @@ def board(db: Database, now: datetime | None = None) -> dict:
         "bonusCatalog": catalog,
         "bonusAccess": access,
         "bonusLock": bonus_lock(slots, now, access),
+        "nightLock": store.night_locked(db, now),
         "mood": mood,
         "moment": voice.moment_of(now),
         "cheers": voice.cheers(db),

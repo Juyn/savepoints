@@ -3,7 +3,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -73,6 +73,44 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 401)
         status, _, _ = call(self.P, "GET", "/api/board", key="nope")
         self.assertEqual(status, 401)
+
+    def test_night_lock_settings_and_unlock(self):
+        store.reset_night_failures()
+        key = self.pair()
+        status, s, _ = call(self.P, "GET", "/api/night-lock", key=key)
+        self.assertEqual(status, 200)
+        self.assertEqual(set(s), {"pinSet", "days"})
+        status, _, _ = call(self.P, "PUT", "/api/night-lock", {"pin": "12"}, key=key)
+        self.assertEqual(status, 400)
+        status, s, _ = call(self.P, "PUT", "/api/night-lock", {"pin": "4321"}, key=key)
+        self.assertEqual(status, 200)
+        self.assertTrue(s["pinSet"])
+        self.assertNotIn("4321", json.dumps(s))
+        status, _, _ = call(self.P, "PUT", "/api/night-lock", {"pin": "4321"})
+        self.assertEqual(status, 401)
+        status, _, _ = call(self.L, "POST", "/api/night-unlock", {"pin": "4321"})
+        self.assertEqual(status, 200)
+        status, body, _ = call(self.L, "POST", "/api/night-unlock", {"pin": "0000"})
+        self.assertEqual((status, body), (400, {"error": "wrong pin"}))
+        status, _, _ = call(self.P, "POST", "/api/night-unlock", {"pin": "4321"}, key=key)
+        self.assertEqual(status, 404)
+        store.reset_night_failures()
+
+    def test_night_unlock_lockout(self):
+        store.reset_night_failures()
+        key = self.pair()
+        call(self.P, "PUT", "/api/night-lock", {"pin": "4321"}, key=key)
+        t0 = datetime(2026, 12, 14, 23, 0)
+        with mock.patch("savepoints_todo.clock.now", return_value=t0):
+            for _ in range(5):
+                status, _, _ = call(self.L, "POST", "/api/night-unlock", {"pin": "0000"})
+                self.assertEqual(status, 400)
+            status, _, _ = call(self.L, "POST", "/api/night-unlock", {"pin": "4321"})
+            self.assertEqual(status, 429)
+        with mock.patch("savepoints_todo.clock.now", return_value=t0 + timedelta(seconds=61)):
+            status, _, _ = call(self.L, "POST", "/api/night-unlock", {"pin": "4321"})
+            self.assertEqual(status, 200)
+        store.reset_night_failures()
 
     def test_kiosk_pairing_shown_until_used(self):
         _, p, _ = call(self.L, "POST", "/local/pairing")

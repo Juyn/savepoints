@@ -80,6 +80,7 @@ LOCAL_ROUTES = [
     route("GET", r"/api/board", "board"),
     route("POST", r"/api/tasks/(\d+)/check", "check"),
     route("POST", r"/api/tasks/(\d+)/uncheck", "uncheck"),
+    route("POST", r"/api/night-unlock", "night_unlock"),
     route("GET", r"/api/pairing/kiosk", "kiosk_pairing"),
     route("POST", r"/local/pairing", "local_pairing"),
     route("GET", r"/healthz", "health"),
@@ -110,6 +111,8 @@ PUBLIC_ROUTES = [
     route("POST", r"/api/pairing", "create_pairing"),
     route("PUT", r"/api/mascot", "set_mascot"),
     route("PUT", r"/api/bonus-access", "set_bonus_access"),
+    route("GET", r"/api/night-lock", "night_lock"),
+    route("PUT", r"/api/night-lock", "set_night_lock"),
     route("GET", r"/api/child", "child"),
     route("PUT", r"/api/child", "set_child"),
     route("GET", r"/api/voice", "voice"),
@@ -216,6 +219,8 @@ def make_handler(app: App, local: bool):
                     return self.error(401, "pair this phone first")
             try:
                 getattr(self, "r_" + name)(*m.groups(), query=parse_qs(u.query))
+            except store.TooMany as e:
+                self.error(429, str(e))
             except store.Invalid as e:
                 self.error(400, str(e))
             except json.JSONDecodeError:
@@ -335,6 +340,17 @@ def make_handler(app: App, local: bool):
 
         def r_create_pairing(self, query):
             self.json(app.new_pairing())
+
+        def r_night_lock(self, query):
+            self.json(store.night_settings(app.db))
+
+        def r_set_night_lock(self, query):
+            self.json(store.set_night_settings(app.db, self.body()))
+
+        def r_night_unlock(self, query):
+            if not store.check_night_pin(app.db, self.body().get("pin"), clock.now()):
+                raise store.Invalid("wrong pin")
+            self.json({"ok": True})
 
         def r_set_bonus_access(self, query):
             self.json(store.set_bonus_access(app.db, self.body()))
