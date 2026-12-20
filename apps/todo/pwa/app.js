@@ -109,7 +109,7 @@ async function today() {
     </li>`;
   $app.innerHTML = `
     <section class="card mood mood-${b.mood.mood}">
-      <div><strong>${esc(b.mascot.name)}</strong> · ${MOODS[b.mood.mood] || b.mood.mood}</div>
+      <div><strong>${esc(b.mascot.name)}</strong> · ${MOODS[b.mood.mood] || b.mood.mood}${b.holiday ? ' <span class="pill">🏖️ Vacances</span>' : ''}</div>
       <div class="muted">${esc(b.mood.reason)}</div>
     </section>
     ${b.slots.map((s) => `<section class="card">
@@ -171,6 +171,7 @@ async function add() {
         <div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="repeat" value="${i}"><span>${d}</span></label>`).join('')}</div>
       </fieldset>
       <label class="switch"><input type="checkbox" name="mandatory" checked> Obligatoire</label>
+      <label class="switch"><input type="checkbox" name="school"> Associée à l'école</label>
       <button class="primary" type="submit">Ajouter</button>
     </form>
     <section class="card"><h2>Tâches prévues</h2>
@@ -190,6 +191,7 @@ async function add() {
       kind: 'oneoff', title: fd.get('title'), icon: fd.get('icon'),
       date: fd.get('when') === 'date' ? fd.get('date') : fd.get('when'),
       slot: fd.get('slot') || null, repeat: fd.getAll('repeat').map(Number), mandatory: fd.get('mandatory') === 'on',
+      school: fd.get('school') === 'on',
     });
     toast('Tâche ajoutée ✔');
     add();
@@ -202,9 +204,10 @@ async function plan() {
   const [ss, routines, bonus] = await Promise.all([slots(), api('/api/tasks?kind=routine'), api('/api/tasks?kind=bonus')]);
   $app.innerHTML = `
     ${ss.map((s) => `<section class="card"><h2>${esc(s.label)}</h2>
-      <ul class="tasks" data-order>${routines.filter((t) => t.slot === s.key).map((t) => `<li class="task" data-id="${t.id}">${moveButtons()}<span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}</span>
+      <ul class="tasks" data-order>${routines.filter((t) => t.slot === s.key).map((t) => `<li class="task" data-id="${t.id}">${moveButtons()}<span class="ico">${esc(t.icon)}</span><span class="title">${esc(t.title)}<label class="switch"><input type="checkbox" data-school="${t.id}" ${t.school ? 'checked' : ''}> Associée à l'école</label></span>
         <button type="button" class="link danger" data-delete="${t.id}">Retirer</button></li>`).join('')}</ul>
-      <form class="row inline" data-routine="${esc(s.key)}"><input name="title" required placeholder="Ajouter une tâche" maxlength="120"><button type="submit">+</button></form>
+      <form class="stack" data-routine="${esc(s.key)}"><div class="row inline"><input name="title" required placeholder="Ajouter une tâche" maxlength="120"><button type="submit">+</button></div>
+        <label class="switch"><input type="checkbox" name="school"> Associée à l'école</label></form>
     </section>`).join('')}
     <section class="card"><h2>Tâches bonus</h2>
       <p class="muted">Touche une vignette pour la rendre obligatoire aujourd'hui ou la retirer. ◀ ▶ changent l'ordre, le même que sur la tablette.</p>
@@ -219,8 +222,17 @@ async function plan() {
     </section>`;
   $app.querySelectorAll('form[data-routine]').forEach((f) => f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await api('/api/tasks', 'POST', { kind: 'routine', slot: f.dataset.routine, title: f.title.value, icon: iconFor(f.title.value) });
+    await api('/api/tasks', 'POST', { kind: 'routine', slot: f.dataset.routine, title: f.title.value, icon: iconFor(f.title.value), school: f.school.checked });
     plan();
+  }));
+  $app.querySelectorAll('input[data-school]').forEach((i) => i.addEventListener('change', async () => {
+    try {
+      await api(`/api/tasks/${i.dataset.school}`, 'PATCH', { school: i.checked });
+    } catch {
+      i.checked = !i.checked;   // api() already toasted the error
+      return;
+    }
+    toast('Enregistré');
   }));
   const sheet = document.getElementById('bonus-sheet');
   $app.querySelectorAll('[data-bonus-open]').forEach((b) => b.addEventListener('click', () => {
@@ -287,9 +299,19 @@ $app.addEventListener('click', async (e) => {
 const NIGHT_DAYS = [['mon', 'Lundi'], ['tue', 'Mardi'], ['wed', 'Mercredi'], ['thu', 'Jeudi'], ['fri', 'Vendredi'],
   ['sat', 'Samedi'], ['sun', 'Dimanche']];
 
+// « du 19/12 au 4/1 », with the year only when a bound isn't in the current year.
+function periodText(p) {
+  const year = new Date().getFullYear();
+  const d = (iso) => {
+    const [y, m, day] = iso.split('-').map(Number);
+    return `${day}/${m}${y === year ? '' : '/' + y}`;
+  };
+  return `du ${d(p.from)} au ${d(p.to)}`;
+}
+
 async function settings() {
-  const [me, devices, b, child, voice, night] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board'),
-    api('/api/child'), api('/api/voice'), api('/api/night-lock').catch(() => null)]);
+  const [me, devices, b, child, voice, night, holidays] = await Promise.all([api('/api/me'), api('/api/devices'), api('/api/board'),
+    api('/api/child'), api('/api/voice'), api('/api/night-lock').catch(() => null), api('/api/holidays').catch(() => null)]);
   let nicknames = [...child.nicknames];
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   $app.innerHTML = `
@@ -334,6 +356,16 @@ async function settings() {
         ${night.pinSet ? '' : '<p class="muted">Le verrou n\'est actif qu\'avec un code.</p>'}
         <button type="submit">Enregistrer</button>
       </form>`}
+    </section>
+    <section class="card"><h2>Vacances</h2>
+      ${!holidays ? '<p class="muted">Indisponible pour le moment.</p>' : `<ul class="tasks" id="holidays">${holidays.periods.map((p, i) => `<li class="task"><span class="title">${esc(periodText(p))}</span>
+          <button type="button" class="link danger" data-holiday-del="${i}">Supprimer</button></li>`).join('') || '<li class="muted">Aucune période.</li>'}</ul>
+        <form id="holiday-add" class="row inline">
+          <input type="date" name="from" required aria-label="Début">
+          <input type="date" name="to" required aria-label="Fin">
+          <button type="submit">Ajouter</button>
+        </form>
+        <p class="muted">Pendant les vacances, les tâches « associées à l'école » disparaissent.</p>`}
     </section>
     <section class="card"><h2>La mascotte</h2>
       <form id="mascot" class="stack">
@@ -389,6 +421,23 @@ async function settings() {
     toast('Enregistré');
     settings();
   });
+  if (holidays) {
+    const saveHolidays = async (periods) => {
+      try { await api('/api/holidays', 'PUT', { periods }); } catch { return; }   // api() already toasted the error
+      toast('Enregistré');
+      settings();
+    };
+    document.getElementById('holiday-add').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const { from, to } = e.target;
+      if (to.value < from.value) return toast('La fin doit être après le début');
+      saveHolidays([...holidays.periods, { from: from.value, to: to.value }]);
+    });
+    document.getElementById('holidays').addEventListener('click', (e) => {
+      const x = e.target.closest('[data-holiday-del]');
+      if (x) saveHolidays(holidays.periods.filter((_, i) => i !== Number(x.dataset.holidayDel)));
+    });
+  }
   document.getElementById('pair-new').addEventListener('click', async () => {
     const p = await api('/api/pairing', 'POST');
     const qr = window.qrcode(0, 'M');
