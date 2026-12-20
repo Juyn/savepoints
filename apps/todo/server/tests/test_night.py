@@ -50,8 +50,11 @@ class Night(unittest.TestCase):
         for pin in ("123", "12345", "abcd", 1234, ""):
             with self.assertRaisesRegex(store.Invalid, "pin must be 4 digits"):
                 store.set_night_settings(self.db, {"pin": pin})
+        with self.assertRaisesRegex(store.Invalid, "pin must be 4 digits"):
+            store.set_night_settings(self.db, {"pin": "1234\n"})
         ok = {d: {"start": "22:00", "end": "07:30"} for d in store.DAYS}
         bad = [
+            {**ok, "mon": {"start": "22:00\n", "end": "07:30"}},
             {**ok, "mon": {"start": "22:00", "end": "22:00"}},
             {**ok, "mon": {"start": "25:00", "end": "07:30"}},
             {**ok, "mon": {"start": "22:00"}},
@@ -73,6 +76,13 @@ class Night(unittest.TestCase):
         self.assertTrue(store.night_locked(self.db, at(TUESDAY, "06:00")))
         self.assertFalse(store.night_locked(self.db, at(TUESDAY, "07:31")))
         self.assertFalse(store.night_locked(self.db, at(TUESDAY, "12:00")))
+
+    def test_exact_boundaries(self):
+        store.set_night_settings(self.db, {"pin": "1234"})
+        self.assertTrue(store.night_locked(self.db, at(MONDAY, "22:00")))
+        self.assertFalse(store.night_locked(self.db, at(MONDAY, "21:59")))
+        self.assertTrue(store.night_locked(self.db, at(TUESDAY, "07:29")))
+        self.assertFalse(store.night_locked(self.db, at(TUESDAY, "07:30")))
 
     def test_previous_day_window_survives_none_today(self):
         days = {d: {"start": "22:00", "end": "07:30"} for d in store.DAYS}

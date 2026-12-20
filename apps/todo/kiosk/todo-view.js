@@ -660,8 +660,8 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
       });
       status = r.status;
     } catch (e) { /* network down: treated as a refusal */ }
+    finally { nightBusy = false; }
     if (sheet?.kind !== 'night') return;                 // the lock fell meanwhile and closed the sheet
-    nightBusy = false;
     if (status === 200) {
       nightOpen = true;
       armNightTimer();
@@ -678,13 +678,23 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // reaches Pistache (no wake) nor the tasks. Once unlocked, any touch keeps the view open.
   function nightGuard(e) {
     if (!state?.nightLock) return;
+    if (e.type === 'pointerdown' && !root.contains(e.target)) return;   // the re-dispatched copy, or another page
     if (nightOpen) { if (e.type === 'pointerdown') armNightTimer(); return; }
     if (sheet?.kind === 'night' && e.target.closest('.sp-sheet')) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.type === 'pointerdown') {
+      // Runs in capture on window, before pistache.js's own listener (registered later): she never sees it.
+      e.stopImmediatePropagation();
+      // The host kiosk starts its page swipe on a pointerdown on an ancestor: let it see the touch.
+      root.parentElement?.dispatchEvent(new PointerEvent('pointerdown', {
+        clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, pointerType: e.pointerType,
+        isPrimary: e.isPrimary, button: e.button, buttons: e.buttons, bubbles: true, cancelable: true,
+      }));
+    }
     if (e.type === 'click') openSheet({ kind: 'night' });
   }
-  root.addEventListener('pointerdown', nightGuard, { capture: true });
+  window.addEventListener('pointerdown', nightGuard, { capture: true });
   root.addEventListener('click', nightGuard, { capture: true });
 
   // Every bonus asks the same question before it counts: the child always knows what a touch does.
@@ -862,7 +872,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
     visit,                                               // visit('papillon'): calls a visitor now (tests)
     destroy: () => {
       clearInterval(timer); clearTimeout(nightTimer);
-      root.removeEventListener('pointerdown', nightGuard, { capture: true });
+      window.removeEventListener('pointerdown', nightGuard, { capture: true });
       root.removeEventListener('click', nightGuard, { capture: true }); disarm(); seen.disconnect(); pageWatch?.disconnect(); mascot?.dispose(); mascot = null; },
   };
 }

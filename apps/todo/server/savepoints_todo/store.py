@@ -384,7 +384,7 @@ def night_settings(db: Database) -> dict:
 
 def _valid_window(w) -> bool:
     return (isinstance(w, dict) and set(w) == {"start", "end"}
-            and all(isinstance(w[k], str) and HM.match(w[k]) for k in ("start", "end"))
+            and all(isinstance(w[k], str) and HM.fullmatch(w[k]) for k in ("start", "end"))
             and w["start"] != w["end"])
 
 
@@ -399,7 +399,7 @@ def set_night_settings(db: Database, data: dict) -> dict:
         if not isinstance(days, dict) or set(days) != set(DAYS) or not all(
                 w is None or _valid_window(w) for w in days.values()):
             raise Invalid("bad night schedule")
-    if pin is not None and not (isinstance(pin, str) and PIN_RE.match(pin)):
+    if pin is not None and not (isinstance(pin, str) and PIN_RE.fullmatch(pin)):
         raise Invalid("pin must be 4 digits")
     if days is not None:
         set_setting(db, "night_days", {d: (None if days[d] is None else
@@ -437,7 +437,7 @@ def check_night_pin(db: Database, pin, now: datetime) -> bool:
                 raise TooMany("too many wrong pins")
             _pin_failures, _pin_locked_until = 0, None
         stored = get_setting(db, "night_pin")
-        ok = (stored is not None and isinstance(pin, str) and PIN_RE.match(pin) is not None
+        ok = (stored is not None and isinstance(pin, str) and PIN_RE.fullmatch(pin) is not None
               and secrets.compare_digest(_pin_hash(pin, bytes.fromhex(stored["salt"])), stored["hash"]))
         if ok:
             _pin_failures = 0

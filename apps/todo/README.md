@@ -25,6 +25,8 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
   étoiles qui s'envolent dans la **cagnotte**, à échanger contre une récompense avec les parents.
   Les bonus s'ouvrent une fois la routine en cours (ou la dernière terminée) faite ; sinon le
   bouton affiche 🔒 et explique quelle routine il reste à finir et combien de tâches restent.
+- La nuit, un toucher sur la vue ouvre « Pistache est en train de faire dodo… » avec un code à
+  4 chiffres. Elle se reverrouille après 5 min sans toucher l'écran ; 5 codes faux → 1 min d'attente.
 
 **Pour les parents, sur le téléphone** (app web installable, sans compte ni mot de passe)
 - La journée en direct : ce qui est fait, ce qui reste, l'humeur de la mascotte ; cocher ou
@@ -37,6 +39,8 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
   créneau.
 - Interrupteur « Bonus seulement une fois la routine finie » : activé par défaut (y compris après
   une mise à jour) ; le désactiver donne un accès libre aux bonus.
+- Carte « Nuit de Pistache » : les horaires de chaque jour (ou pas de verrou), par défaut
+  22:00 → 07:30 ; actif seulement une fois un code choisi.
 - Nom et couleur de la mascotte.
 
 ## Comment c'est fait
