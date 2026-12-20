@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   mandatory INTEGER NOT NULL DEFAULT 1,
   effort INTEGER NOT NULL DEFAULT 1 CHECK (effort BETWEEN 1 AND 3),
   steps TEXT,                      -- optional JSON list of sub-steps
+  school INTEGER NOT NULL DEFAULT 0,  -- hidden during school holidays
   position INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   created_by INTEGER,
@@ -131,6 +132,11 @@ class Database:
                     "SELECT id FROM tasks WHERE kind = 'bonus' ORDER BY effort, position, id").fetchall()
                 for i, r in enumerate(rows):
                     self.conn.execute("UPDATE tasks SET position = ? WHERE id = ?", (i, r["id"]))
+            if version < 6:
+                # Tasks can be tied to the school routine (hidden on holidays).
+                cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(tasks)")]
+                if "school" not in cols:
+                    self.conn.execute("ALTER TABLE tasks ADD COLUMN school INTEGER NOT NULL DEFAULT 0")
             self.conn.execute(
                 "INSERT INTO meta (key, value) VALUES ('schema_version', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",

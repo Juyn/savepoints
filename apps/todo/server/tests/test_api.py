@@ -96,6 +96,21 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 404)
         store.reset_night_failures()
 
+    def test_holidays_settings(self):
+        key = self.pair()
+        status, h, _ = call(self.P, "GET", "/api/holidays", key=key)
+        self.assertEqual((status, h), (200, {"periods": []}))
+        period = {"from": "2026-12-19", "to": "2027-01-03"}
+        status, h, _ = call(self.P, "PUT", "/api/holidays", {"periods": [period]}, key=key)
+        self.assertEqual((status, h), (200, {"periods": [period]}))
+        status, _, _ = call(self.P, "PUT", "/api/holidays", {"periods": [{"from": "2027-01-03", "to": "2026-12-19"}]}, key=key)
+        self.assertEqual(status, 400)
+        status, _, _ = call(self.P, "PUT", "/api/holidays", {"periods": []})
+        self.assertEqual(status, 401)
+        status, _, _ = call(self.P, "GET", "/api/holidays")
+        self.assertEqual(status, 401)
+        call(self.P, "PUT", "/api/holidays", {"periods": []}, key=key)
+
     def test_night_unlock_lockout(self):
         store.reset_night_failures()
         key = self.pair()

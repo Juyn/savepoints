@@ -142,7 +142,10 @@ def build_day(db: Database, day: date) -> tuple[list[Slot], list[Task]]:
         )
     }
     day_tasks: list[Task] = []
+    holiday = store.is_holiday(db, day)
     for r in db.query("SELECT * FROM tasks WHERE active = 1 AND kind != 'bonus' ORDER BY position, id"):
+        if holiday and r["school"]:
+            continue
         if r["kind"] == "routine":
             if r["slot_key"] in by_key:
                 by_key[r["slot_key"]].tasks.append(_task(r, done))
@@ -152,6 +155,8 @@ def build_day(db: Database, day: date) -> tuple[list[Slot], list[Task]]:
                 by_key[r["slot_key"]].tasks.append(t)
             else:
                 day_tasks.append(t)
+    if holiday:
+        slots = [s for s in slots if s.tasks]
     return slots, day_tasks
 
 
@@ -290,6 +295,7 @@ def board(db: Database, now: datetime | None = None) -> dict:
         "bonusAccess": access,
         "bonusLock": bonus_lock(slots, now, access),
         "nightLock": store.night_locked(db, now),
+        "holiday": store.is_holiday(db, day),
         "mood": mood,
         "moment": voice.moment_of(now),
         "cheers": voice.cheers(db),

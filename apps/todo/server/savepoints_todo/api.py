@@ -113,6 +113,8 @@ PUBLIC_ROUTES = [
     route("PUT", r"/api/bonus-access", "set_bonus_access"),
     route("GET", r"/api/night-lock", "night_lock"),
     route("PUT", r"/api/night-lock", "set_night_lock"),
+    route("GET", r"/api/holidays", "holidays"),
+    route("PUT", r"/api/holidays", "set_holidays"),
     route("GET", r"/api/child", "child"),
     route("PUT", r"/api/child", "set_child"),
     route("GET", r"/api/voice", "voice"),
@@ -346,6 +348,12 @@ def make_handler(app: App, local: bool):
 
         def r_set_night_lock(self, query):
             self.json(store.set_night_settings(app.db, self.body()))
+
+        def r_holidays(self, query):
+            self.json({"periods": store.holidays(app.db)})
+
+        def r_set_holidays(self, query):
+            self.json({"periods": store.set_holidays(app.db, self.body())})
 
         def r_night_unlock(self, query):
             if not store.check_night_pin(app.db, self.body().get("pin"), clock.now()):

@@ -147,6 +147,8 @@ def _clean_task(data: dict, partial: bool = False) -> dict:
         out["steps"] = json.dumps(steps, ensure_ascii=False) if steps else None
     if "position" in data:
         out["position"] = int(data["position"])
+    if "school" in data:
+        out["school"] = 1 if data["school"] else 0
     return out
 
 
@@ -156,6 +158,7 @@ def task_dict(r) -> dict:
         "date": r["date"], "repeat": [int(x) for x in r["repeat_days"].split(",")] if r["repeat_days"] else [],
         "mandatory": bool(r["mandatory"]), "effort": r["effort"],
         "steps": json.loads(r["steps"]) if r["steps"] else None, "position": r["position"],
+        "school": bool(r["school"]),
     }
 
 
@@ -455,6 +458,35 @@ def hourly_hue(at: datetime) -> int:
     n = int(at.replace(minute=0, second=0, microsecond=0, tzinfo=None).timestamp() // 3600)
     nudge = int(hashlib.sha256(str(n).encode()).hexdigest()[:8], 16) % 61 - 30
     return round(n * 137.508 + nudge) % 360
+
+
+def holidays(db: Database) -> list[dict]:
+    stored = get_setting(db, "holidays", [])
+    return sorted(({"from": p["from"], "to": p["to"]} for p in stored), key=lambda p: (p["from"], p["to"]))
+
+
+def set_holidays(db: Database, data: dict) -> list[dict]:
+    periods = data.get("periods") if isinstance(data, dict) else None
+    if not isinstance(periods, list):
+        raise Invalid("bad holiday period")
+    clean = []
+    for p in periods:
+        if not isinstance(p, dict) or not all(isinstance(p.get(k), str) for k in ("from", "to")):
+            raise Invalid("bad holiday period")
+        try:
+            a, b = date.fromisoformat(p["from"]), date.fromisoformat(p["to"])
+        except ValueError as e:
+            raise Invalid("bad holiday period") from e
+        if a > b:
+            raise Invalid("bad holiday period")
+        clean.append({"from": a.isoformat(), "to": b.isoformat()})
+    set_setting(db, "holidays", clean or None)
+    return holidays(db)
+
+
+def is_holiday(db: Database, day: date) -> bool:
+    d = day.isoformat()
+    return any(p["from"] <= d <= p["to"] for p in holidays(db))
 
 
 def get_setting(db: Database, key: str, default=None):
