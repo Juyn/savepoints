@@ -1,4 +1,4 @@
-"""SQLite storage. One file, created and migrated on start."""
+"""SQLite storage. One file per child, created and migrated on start; the first child's file also holds what the family shares."""
 from __future__ import annotations
 
 import sqlite3
@@ -102,8 +102,10 @@ CREATE TABLE IF NOT EXISTS mascot (
 class Database:
     """A single connection guarded by a lock: the load is one family."""
 
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, family: Database | None = None, child: int = 1):
         self.path = str(path)
+        self.family = family or self
+        self.child = child
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
@@ -113,6 +115,12 @@ class Database:
             self.conn.execute("PRAGMA journal_mode = WAL")
         self.lock = threading.RLock()
         self._migrate()
+        self.children: dict[int, Database] = family.children if family else {}
+        self.children[child] = self
+
+    def open_child(self, child: int) -> Database:
+        path = self.path if self.path == ":memory:" else Path(self.path).with_name(f"child-{child}.sqlite3")
+        return Database(path, family=self, child=child)
 
     def _migrate(self) -> None:
         with self.lock:

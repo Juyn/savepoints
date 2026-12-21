@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savepoints</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f4f1ff; }
+  body { display: flex; flex-direction: column; font-family: "Baloo 2", "Nunito", "Quicksand", system-ui, sans-serif; }
+  #children { display: flex; gap: 16px; padding: 16px 24px 0; }
+  #children:empty { display: none; }
+  #children button { flex: 1; min-height: 72px; border: 0; border-radius: 26px; background: #ece7fb; color: #5d5876;
+    font: inherit; font-size: 32px; font-weight: 800; touch-action: manipulation; }
+  #children button[aria-pressed="true"] { background: #7a2fd6; color: #fff; }
+  .page { display: none; flex: 1; min-height: 0; }
+  .page.active { display: block; }
+  .page > div { height: 100%; }
+</style>
+</head>
+<body>
+<nav id="children" aria-label="Enfants"></nav>
+<script type="module">
+  import { mount } from './todo-view.js';
+
+  const api = location.origin;
+  const nav = document.getElementById('children');
+  const load = async () => (await fetch(`${api}/api/children`, { cache: 'no-store' })).json();
+  const views = new Map();
+  let shown = null;
+
+  function show(id) {
+    shown = id;
+    for (const [child, { page, button }] of views) {
+      page.classList.toggle('active', child === id);
+      button.setAttribute('aria-pressed', child === id);
+    }
+  }
+
+  async function children() {
+    for (;;) {
+      try { return await load(); } catch { await new Promise((ok) => setTimeout(ok, 2000)); }
+    }
+  }
+
+  const list = await children();
+  for (const { id, name } of list) {
+    const page = document.createElement('section');
+    page.className = 'page';
+    const root = page.appendChild(document.createElement('div'));
+    document.body.append(page);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.addEventListener('click', () => show(id));
+    if (list.length > 1) nav.append(button);
+    views.set(id, { page, button });
+  }
+  show(list[0].id);
+  for (const { id } of list) {
+    const view = views.get(id);
+    view.todo = mount(view.page.firstElementChild, {
+      api, child: id,
+      onSlotStart: () => { if (!views.get(shown).todo?.homePage()) show(id); },
+    });
+  }
+
+  let lock = null;
+  setInterval(async () => {
+    const busy = [...views.values()].some((v) => v.todo.homePage());
+    if (busy && !lock) {
+      lock = await navigator.wakeLock.request('screen').catch(() => null);
+      lock?.addEventListener('release', () => { lock = null; });
+    } else if (!busy) lock?.release();
+  }, 5000);
+
+  setInterval(async () => {
+    const now = await load().catch(() => null);
+    if (now && JSON.stringify(now) !== JSON.stringify(list)) location.reload();
+  }, 30000);
+</script>
+</body>
+</html>

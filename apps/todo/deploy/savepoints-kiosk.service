@@ -1,0 +1,24 @@
+[Unit]
+Description=Savepoints · kiosk (labwc + Chromium)
+Wants=savepoints-todo.service systemd-logind.service
+After=savepoints-todo.service systemd-user-sessions.service systemd-logind.service getty@tty1.service
+Conflicts=getty@tty1.service
+StartLimitIntervalSec=0
+
+[Service]
+User=kiosk
+PAMName=savepoints-kiosk
+EnvironmentFile=/etc/savepoints/kiosk.env
+ExecStart=/usr/bin/labwc -C /etc/savepoints/labwc -S /etc/savepoints/kiosk-session.sh
+Restart=always
+RestartSec=3
+UtmpIdentifier=tty1
+UtmpMode=user
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+
+[Install]
+WantedBy=multi-user.target

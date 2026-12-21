@@ -35,6 +35,9 @@ Before `</body>`, after `app.js`:
 </script>
 ```
 
+With several children, add one page per child and mount each one with its own number: `child: 2` next to
+`api`. Without it, the view shows the first child. `GET /api/children` lists them.
+
 ## 2. `app.js`
 
 - Add `'todo'` to `PAGES` (its place sets the swipe order).

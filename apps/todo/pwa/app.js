@@ -1,5 +1,6 @@
 // Savepoints · parents' PWA. Plain ES modules, no build.
 const KEY = 'savepoints.key';
+const CHILD = 'savepoints.child';
 const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 const NOTIFY = {
   slot_missed: 'Un créneau se termine avec des oublis',
@@ -19,8 +20,11 @@ const ICONS = [
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
-let tab = 'today';
+const $children = document.getElementById('children');
+let tab = sessionStorage.getItem('tab') || 'today';
 let slotsCache = null;
+let children = null;
+let child = 1;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const iconFor = (title) => (ICONS.find(([re]) => re.test(title)) || [null, '⭐'])[1];
@@ -35,7 +39,7 @@ function toast(msg) {
 }
 
 async function api(path, method = 'GET', body) {
-  const r = await fetch(path, {
+  const r = await fetch(`${path}${path.includes('?') ? '&' : '?'}child=${child}`, {
     method,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem(KEY) || ''}` },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -53,10 +57,33 @@ async function slots() {
   return [...seen].map(([key, label]) => ({ key, label }));
 }
 
+// ------------------------------------------------------------------ children
+
+async function loadChildren() {
+  children = await api('/api/children');
+  const saved = Number(localStorage.getItem(CHILD));
+  if (children.some((c) => c.id === saved)) child = saved;
+  $children.hidden = children.length < 2;
+  $children.innerHTML = children.map((c) => `<button type="button" data-child="${c.id}" aria-pressed="${c.id === child}">${esc(c.name)}</button>`).join('');
+}
+
+// A reload, so that no screen of one child can be left acting on the other's tasks.
+function openChild(id) {
+  localStorage.setItem(CHILD, id);
+  location.reload();
+}
+
+$children.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-child]');
+  if (b) openChild(b.dataset.child);
+});
+
 // ------------------------------------------------------------------ pairing
 
 function pairScreen() {
   $tabs.hidden = true;
+  $children.hidden = true;
+  children = null;
   const token = new URLSearchParams(location.hash.slice(1)).get('pair');
   if (!token) {
     $app.innerHTML = `<section class="card center">
@@ -321,9 +348,9 @@ async function settings() {
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   $app.innerHTML = `
     <section class="card"><h2>Notifications</h2>
-      ${!pushOk ? '<p class="muted">Ce navigateur ne gère pas les notifications push. Installe l\'appli depuis Chrome (menu › Installer l\'application).</p>' : ''}
+      ${!isSecureContext ? '<p class="muted">Les notifications demandent une adresse en HTTPS (voir le README).</p>' : !pushOk ? '<p class="muted">Ce navigateur ne gère pas les notifications push. Installe l\'appli depuis Chrome (menu › Installer l\'application).</p>' : ''}
       <div class="row"><span>${me.push ? '🔔 Activées sur ce téléphone' : '🔕 Désactivées sur ce téléphone'}</span>
-        <button type="button" id="push-toggle">${me.push ? 'Désactiver' : 'Activer'}</button></div>
+        <button type="button" id="push-toggle" ${pushOk ? '' : 'disabled'}>${me.push ? 'Désactiver' : 'Activer'}</button></div>
       <fieldset ${me.push ? '' : 'disabled'}><legend>Me prévenir quand…</legend>
         ${Object.entries(NOTIFY).map(([k, label]) => `<label class="switch"><input type="checkbox" name="notify" value="${k}" ${me.notify.includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
       </fieldset>
@@ -350,6 +377,13 @@ async function settings() {
       <label class="switch"><input type="checkbox" id="bonus-access" ${b.bonusAccess !== 'free' ? 'checked' : ''}> Bonus seulement une fois la routine finie</label>
       <p class="muted">Sinon, les tâches bonus restent accessibles à tout moment.</p>
       <p class="muted" id="voice-status">${voiceText(voice)}</p>
+    </section>
+    <section class="card"><h2>Ajouter un enfant</h2>
+      <form id="child-add" class="row inline">
+        <input name="name" required maxlength="30" placeholder="Prénom" aria-label="Prénom" autocomplete="off">
+        <button type="submit">Ajouter</button>
+      </form>
+      <p class="muted">Chaque enfant a ses routines, ses étoiles et sa mascotte. Les vacances, la nuit et les téléphones sont communs.</p>
     </section>
     <section class="card"><h2>Nuit de Pistache</h2>
       ${!night ? '<p class="muted">Indisponible pour le moment.</p>' : `<form id="night" class="stack">
@@ -451,6 +485,14 @@ async function settings() {
     document.getElementById('qr').innerHTML = `${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}
       <p class="muted center">À scanner avec le nouveau téléphone. Valable 10 minutes, une seule fois.</p>`;
   });
+  document.getElementById('child-add').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector('button');
+    button.disabled = true;
+    try {
+      openChild((await api('/api/children', 'POST', { name: e.target.name.value })).id);
+    } catch { button.disabled = false; }   // api() already toasted the error
+  });
   const cf = document.getElementById('child');
   const drawNicks = () => {
     document.getElementById('nicknames').innerHTML = nicknames.length
@@ -476,6 +518,7 @@ async function settings() {
     const saved = await api('/api/child', 'PUT', { name: cf.name.value, nicknames });
     nicknames = [...saved.nicknames];
     drawNicks();
+    await loadChildren();
     toast('Enregistré ✔');
   });
 
@@ -530,8 +573,12 @@ $tabs.addEventListener('click', (e) => {
 const SCREENS = { today, add, plan, settings };
 async function show(name) {
   tab = name;
+  sessionStorage.setItem('tab', name);
   $tabs.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false'));
-  try { await SCREENS[name](); } catch (err) { if (err.message !== 'unpaired') console.error(err); }
+  try {
+    if (!children) await loadChildren();
+    await SCREENS[name]();
+  } catch (err) { if (err.message !== 'unpaired') console.error(err); }
 }
 
 function start() {

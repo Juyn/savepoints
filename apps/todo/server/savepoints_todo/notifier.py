@@ -6,7 +6,7 @@ import logging
 import threading
 from datetime import datetime, timedelta
 
-from . import webpush
+from . import store, webpush
 from . import clock
 from .board import build_day
 from .db import Database
@@ -26,15 +26,19 @@ class Notifier:
 
     # ------------------------------------------------------------ sending
 
-    def _once(self, key: str) -> bool:
-        """True the first time a key is seen: a notification is sent once."""
-        with self.db.lock:
-            cur = self.db.conn.execute("INSERT OR IGNORE INTO events (key) VALUES (?)", (key,))
+    def _once(self, db: Database, key: str) -> bool:
+        """True the first time a key is seen for a child: a notification is sent once."""
+        with db.lock:
+            cur = db.conn.execute("INSERT OR IGNORE INTO events (key) VALUES (?)", (key,))
             return cur.rowcount == 1
 
-    def notify(self, kind: str, title: str, body: str, url: str = "/") -> int:
+    def notify(self, child: Database, kind: str, title: str, body: str, url: str = "/") -> int:
         if not self.vapid:
             return 0
+        tag = kind
+        if len(self.db.children) > 1:
+            title = f"{store.child_label(child)} · {title}"
+            tag = f"{kind}:{child.child}"      # a phone replaces a notification by the next one with the same tag
         sent = 0
         for d in self.db.query("SELECT id, push_subscription, notify FROM devices "
                                "WHERE revoked_at IS NULL AND push_subscription IS NOT NULL"):
@@ -42,7 +46,7 @@ class Notifier:
                 continue
             try:
                 self.sender(self.vapid, json.loads(d["push_subscription"]),
-                            {"title": title, "body": body, "url": url, "tag": kind})
+                            {"title": title, "body": body, "url": url, "tag": tag})
                 sent += 1
             except webpush.PushGone:
                 self.db.execute("UPDATE devices SET push_subscription = NULL WHERE id = ?", (d["id"],))
@@ -60,16 +64,19 @@ class Notifier:
                     {"title": "Savepoints", "body": "Les notifications fonctionnent 👍", "url": "/", "tag": "test"})
         return 1
 
-    def bonus_done(self, title: str) -> None:
+    def bonus_done(self, child: Database, title: str) -> None:
         threading.Thread(target=self.notify, daemon=True,
-                         args=("bonus_done", "Tâche bonus ✨", f"{title} : c'est fait !")).start()
+                         args=(child, "bonus_done", "Tâche bonus ✨", f"{title} : c'est fait !")).start()
 
     # ------------------------------------------------------------ scheduled checks
 
     def tick(self, now: datetime | None = None) -> list[str]:
         now = now or clock.now()
+        return [event for child in list(self.db.children.values()) for event in self._tick_child(child, now)]
+
+    def _tick_child(self, child: Database, now: datetime) -> list[str]:
         day = now.date().isoformat()
-        slots, _ = build_day(self.db, now.date())
+        slots, _ = build_day(child, now.date())
         fired = []
         for s in slots:
             req = s.required
@@ -78,21 +85,21 @@ class Notifier:
             # 15 minutes before the end: mandatory tasks still to do
             if s.end - REMINDER_BEFORE_END <= now < s.end:
                 left = [t for t in req if not t.done]
-                if left and self._once(f"mandatory_reminder:{day}:{s.key}"):
+                if left and self._once(child, f"mandatory_reminder:{day}:{s.key}"):
                     names = ", ".join(t.title for t in left[:3]) + ("…" if len(left) > 3 else "")
-                    self.notify("mandatory_reminder", f"{s.label} : plus que 15 min",
+                    self.notify(child, "mandatory_reminder", f"{s.label} : plus que 15 min",
                                 f"Encore à faire : {names}")
                     fired.append(f"reminder:{s.key}")
             # the slot just ended
             if s.end <= now < s.end + LATE_LIMIT:
                 missed = s.missed
                 kind = "slot_missed" if missed else "slot_done"
-                if self._once(f"slot_end:{day}:{s.key}"):
+                if self._once(child, f"slot_end:{day}:{s.key}"):
                     if missed:
-                        self.notify(kind, f"{s.label} terminé",
+                        self.notify(child, kind, f"{s.label} terminé",
                                     f"{missed} tâche{'s' if missed > 1 else ''} oubliée{'s' if missed > 1 else ''}")
                     else:
-                        self.notify(kind, f"{s.label} réussi 🎉", "Toutes les tâches ont été faites.")
+                        self.notify(child, kind, f"{s.label} réussi 🎉", "Toutes les tâches ont été faites.")
                     fired.append(f"{kind}:{s.key}")
         return fired
 

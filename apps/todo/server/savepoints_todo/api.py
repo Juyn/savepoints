@@ -34,9 +34,10 @@ class App:
 
     def __init__(self, db: Database, *, public_url: str, static_pwa: Path, static_kiosk: Path,
                  static_vendor: Path, kiosk_origins: list[str], vapid: Vapid | None, notifier: Notifier | None,
-                 voice=None):
+                 new_voice=None):
         self.db = db
-        self.voice = voice
+        self.new_voice = new_voice
+        self.voices = {c: new_voice(d) for c, d in db.children.items()} if new_voice else {}
         self.public_url = public_url.rstrip("/")
         self.static = {"pwa": static_pwa, "kiosk": static_kiosk, "vendor": static_vendor}
         self.kiosk_origins = kiosk_origins
@@ -44,6 +45,13 @@ class App:
         self.notifier = notifier
         self.kiosk_pairing: tuple[str, datetime] | None = None
         self.lock = threading.Lock()
+
+    def add_child(self, data: dict) -> Database:
+        child = store.add_child(self.db, data)
+        if self.new_voice:
+            self.voices[child.child] = self.new_voice(child)
+            self.voices[child.child].start()
+        return child
 
     def pairing_url(self, token: str) -> str:
         return f"{self.public_url}/#pair={token}"
@@ -77,6 +85,7 @@ def route(method: str, pattern: str, name: str) -> Route:
 
 
 LOCAL_ROUTES = [
+    route("GET", r"/api/children", "children"),
     route("GET", r"/api/board", "board"),
     route("POST", r"/api/tasks/(\d+)/check", "check"),
     route("POST", r"/api/tasks/(\d+)/uncheck", "uncheck"),
@@ -91,6 +100,8 @@ PUBLIC_ROUTES = [
     route("GET", r"/api/vapid", "vapid"),
     route("GET", r"/healthz", "health"),
     # authenticated below
+    route("GET", r"/api/children", "children"),
+    route("POST", r"/api/children", "add_child"),
     route("GET", r"/api/board", "board"),
     route("POST", r"/api/tasks/(\d+)/check", "check"),
     route("POST", r"/api/tasks/(\d+)/uncheck", "uncheck"),
@@ -131,6 +142,7 @@ def make_handler(app: App, local: bool):
         server_version = "savepoints"
         sys_version = ""
         device: dict | None = None
+        db: Database = app.db       # the child the request is about (?child=2), the first one by default
 
         def log_message(self, fmt, *args):  # quieter, and never logs query strings
             log.debug("%s %s", self.command, urlparse(self.path).path)
@@ -219,8 +231,13 @@ def make_handler(app: App, local: bool):
                 self.device = store.device_for_key(app.db, key) if key else None
                 if not self.device:
                     return self.error(401, "pair this phone first")
+            query = parse_qs(u.query)
+            child = (query.get("child") or ["1"])[0]
+            self.db = app.db.children.get(int(child)) if child.isdecimal() else None
+            if self.db is None:
+                return self.error(404, "unknown child")
             try:
-                getattr(self, "r_" + name)(*m.groups(), query=parse_qs(u.query))
+                getattr(self, "r_" + name)(*m.groups(), query=query)
             except store.TooMany as e:
                 self.error(429, str(e))
             except store.Invalid as e:
@@ -241,24 +258,31 @@ def make_handler(app: App, local: bool):
         def r_health(self, query):
             self.json({"ok": True})
 
+        def r_children(self, query):
+            self.json(store.list_children(app.db))
+
+        def r_add_child(self, query):
+            child = app.add_child(self.body())
+            self.json({"id": child.child, "name": store.child_label(child)}, 201)
+
         def r_board(self, query):
-            self.json(board_mod.board(app.db))
+            self.json(board_mod.board(self.db))
 
         def r_check(self, task_id, query):
-            task = app.db.one("SELECT kind FROM tasks WHERE id = ? AND active = 1", (int(task_id),))
+            task = self.db.one("SELECT kind FROM tasks WHERE id = ? AND active = 1", (int(task_id),))
             if task and task["kind"] == "bonus":
                 now = clock.now()
-                slots, _ = board_mod.build_day(app.db, now.date())
-                if board_mod.bonus_lock(slots, now, store.bonus_access(app.db)):
+                slots, _ = board_mod.build_day(self.db, now.date())
+                if board_mod.bonus_lock(slots, now, store.bonus_access(self.db)):
                     raise store.Invalid("bonus locked: finish the routine first")
-            res = store.check(app.db, int(task_id))
+            res = store.check(self.db, int(task_id))
             if res.get("kind") == "bonus" and app.notifier:
-                app.notifier.bonus_done(res["title"])
-            self.json(board_mod.board(app.db))
+                app.notifier.bonus_done(self.db, res["title"])
+            self.json(board_mod.board(self.db))
 
         def r_uncheck(self, task_id, query):
-            store.uncheck(app.db, int(task_id), self.device["id"] if self.device else None)
-            self.json(board_mod.board(app.db))
+            store.uncheck(self.db, int(task_id), self.device["id"] if self.device else None)
+            self.json(board_mod.board(self.db))
 
         def r_kiosk_pairing(self, query):
             self.json(app.kiosk_pairing_url())
@@ -275,45 +299,45 @@ def make_handler(app: App, local: bool):
             self.json({"publicKey": app.vapid.public_key if app.vapid else None})
 
         def r_tasks(self, query):
-            self.json(store.list_tasks(app.db, (query.get("kind") or [None])[0]))
+            self.json(store.list_tasks(self.db, (query.get("kind") or [None])[0]))
 
         def r_create_task(self, query):
-            self.json(store.create_task(app.db, self.body(), self.device["id"]), 201)
+            self.json(store.create_task(self.db, self.body(), self.device["id"]), 201)
 
         def r_update_task(self, task_id, query):
-            self.json(store.update_task(app.db, int(task_id), self.body()))
+            self.json(store.update_task(self.db, int(task_id), self.body()))
 
         def r_reorder_tasks(self, query):
-            store.reorder_tasks(app.db, self.body().get("ids"))
+            store.reorder_tasks(self.db, self.body().get("ids"))
             self.json({"ok": True})
 
         def r_delete_task(self, task_id, query):
-            store.delete_task(app.db, int(task_id))
+            store.delete_task(self.db, int(task_id))
             self.json({"ok": True})
 
         def r_require_bonus(self, bonus_id, query):
             data = self.body()
-            self.json(store.require_bonus(app.db, int(bonus_id), data.get("date"), data.get("slot"),
+            self.json(store.require_bonus(self.db, int(bonus_id), data.get("date"), data.get("slot"),
                                           self.device["id"]), 201)
 
         def r_stars(self, query):
-            self.json(store.stars(app.db, history=20))
+            self.json(store.stars(self.db, history=20))
 
         def r_spend_stars(self, query):
             data = self.body()
             amount = None if data.get("all") else data.get("amount")
             if amount is None and not data.get("all"):
                 raise store.Invalid("amount or all is required")
-            self.json(store.spend_stars(app.db, amount, str(data.get("note", "")), self.device["id"]))
+            self.json(store.spend_stars(self.db, amount, str(data.get("note", "")), self.device["id"]))
 
         def r_slots(self, query):
-            self.json(store.list_slots(app.db))
+            self.json(store.list_slots(self.db))
 
         def r_replace_slots(self, query):
             slots = self.body().get("slots")
             if not isinstance(slots, list):
                 raise store.Invalid("slots must be a list")
-            self.json(store.replace_slots(app.db, slots))
+            self.json(store.replace_slots(self.db, slots))
 
         def r_me(self, query):
             self.json(self.device)
@@ -344,43 +368,46 @@ def make_handler(app: App, local: bool):
             self.json(app.new_pairing())
 
         def r_night_lock(self, query):
-            self.json(store.night_settings(app.db))
+            self.json(store.night_settings(self.db))
 
         def r_set_night_lock(self, query):
-            self.json(store.set_night_settings(app.db, self.body()))
+            self.json(store.set_night_settings(self.db, self.body()))
 
         def r_holidays(self, query):
-            self.json({"periods": store.holidays(app.db)})
+            self.json({"periods": store.holidays(self.db)})
 
         def r_set_holidays(self, query):
-            self.json({"periods": store.set_holidays(app.db, self.body())})
+            self.json({"periods": store.set_holidays(self.db, self.body())})
 
         def r_night_unlock(self, query):
-            if not store.check_night_pin(app.db, self.body().get("pin"), clock.now()):
+            if not store.check_night_pin(self.db, self.body().get("pin"), clock.now()):
                 raise store.Invalid("wrong pin")
             self.json({"ok": True})
 
         def r_set_bonus_access(self, query):
-            self.json(store.set_bonus_access(app.db, self.body()))
+            self.json(store.set_bonus_access(self.db, self.body()))
 
         def r_set_mascot(self, query):
-            before = app.db.one("SELECT name FROM mascot WHERE id = 1")["name"]
-            out = store.set_mascot(app.db, self.body())
-            if app.voice and out["name"] != before:
-                app.voice.profile_changed()
+            before = self.db.one("SELECT name FROM mascot WHERE id = 1")["name"]
+            out = store.set_mascot(self.db, self.body())
+            voice = app.voices.get(self.db.child)
+            if voice and out["name"] != before:
+                voice.profile_changed()
             self.json(out)
 
         def r_child(self, query):
-            self.json(store.get_child(app.db))
+            self.json(store.get_child(self.db))
 
         def r_set_child(self, query):
-            out = store.set_child(app.db, self.body())
-            if app.voice:
-                app.voice.profile_changed()
+            out = store.set_child(self.db, self.body())
+            voice = app.voices.get(self.db.child)
+            if voice:
+                voice.profile_changed()
             self.json(out)
 
         def r_voice(self, query):
-            self.json(app.voice.info() if app.voice else {"status": "off", "generatedAt": None})
+            voice = app.voices.get(self.db.child)
+            self.json(voice.info() if voice else {"status": "off", "generatedAt": None})
 
     return Handler
 

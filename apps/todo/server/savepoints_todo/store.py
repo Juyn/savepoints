@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 
 from . import clock
 from .db import Database
+from .seed import seed
 
 PAIRING_TTL = timedelta(minutes=10)
 HM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -78,15 +79,15 @@ def stars(db: Database, history: int = 0) -> dict:
     spent = db.one("SELECT COALESCE(SUM(amount), 0) AS n FROM star_spends")["n"]
     out = {"balance": max(0, earned - spent), "earned": earned, "spent": spent}
     if history:
+        phones = {r["id"]: r["name"] for r in db.family.query("SELECT id, name FROM devices")}
         moves = [
             {"at": r["done_at"], "stars": r["effort"], "title": r["title"], "icon": r["icon"]}
             for r in db.query("SELECT c.done_at, t.effort, t.title, t.icon FROM completions c JOIN tasks t ON t.id = c.task_id "
                               "WHERE t.kind = 'bonus' AND c.undone_at IS NULL ORDER BY c.done_at DESC LIMIT ?", (history,))
         ] + [
             {"at": r["at"], "stars": -r["amount"], "title": r["note"] or "Récompense", "icon": "🎁",
-             "by": r["name"]}
-            for r in db.query("SELECT s.at, s.amount, s.note, d.name FROM star_spends s "
-                              "LEFT JOIN devices d ON d.id = s.by_device ORDER BY s.at DESC LIMIT ?", (history,))
+             "by": phones.get(r["by_device"])}
+            for r in db.query("SELECT at, amount, note, by_device FROM star_spends ORDER BY at DESC LIMIT ?", (history,))
         ]
         out["history"] = sorted(moves, key=lambda m: m["at"], reverse=True)[:history]
     return out
@@ -489,17 +490,42 @@ def is_holiday(db: Database, day: date) -> bool:
     return any(p["from"] <= d <= p["to"] for p in holidays(db))
 
 
+FAMILY_SETTINGS = {"holidays", "night_days", "night_pin"}     # shared by all the children
+
+
 def get_setting(db: Database, key: str, default=None):
+    db = db.family if key in FAMILY_SETTINGS else db
     r = db.one("SELECT value FROM settings WHERE key = ?", (key,))
     return json.loads(r["value"]) if r else default
 
 
 def set_setting(db: Database, key: str, value) -> None:
+    db = db.family if key in FAMILY_SETTINGS else db
     if value is None:
         db.execute("DELETE FROM settings WHERE key = ?", (key,))
     else:
         db.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
+
+
+def child_label(db: Database) -> str:
+    return get_setting(db, "child_name") or f"Enfant {db.child}"
+
+
+def list_children(db: Database) -> list[dict]:
+    return [{"id": c, "name": child_label(d)} for c, d in sorted(db.children.items())]
+
+
+def add_child(db: Database, data: dict) -> Database:
+    """A new child, with the default routines and bonus catalog."""
+    name = " ".join(str(data.get("name") or "").split())
+    if not name:
+        raise Invalid("name is required")
+    with db.lock:
+        child = db.open_child(max(db.children) + 1)
+        seed(child)
+        set_child(child, {"name": name})
+    return child
 
 
 def get_child(db: Database) -> dict:
