@@ -192,6 +192,48 @@ Plusieurs valeurs sont propres à notre maison et sont à adapter : le nom de do
 4. Appairer les téléphones : `python3 -m savepoints_todo pair` (dans `server/`) affiche un QR code
    sur la tablette.
 
+## L'installer sur un Raspberry Pi
+
+Testé sur un Raspberry Pi 5 sous Debian 13 sans bureau, avec un écran tactile HDMI de 1024×600.
+
+1. Depuis un ordinateur de la maison : `sh apps/todo/deploy/push.sh utilisateur@raspberry`.
+2. Sur le Pi, le serveur puis l'écran :
+   ```sh
+   sudo SAVEPOINTS_HOST=raspberry.local sh ~/savepoints/apps/todo/deploy/install.sh
+   sudo KIOSK_SCALE=0.6 sh ~/savepoints/apps/todo/deploy/install-kiosk.sh
+   ```
+   `KIOSK_SCALE` réduit la vue, dessinée pour environ 1000 px de haut : 0.6 pour un écran de 600 px.
+   Il se change ensuite dans `/etc/savepoints/kiosk.env`.
+3. L'app des parents, au choix :
+   - **avec un nom de domaine** géré par Cloudflare, comme sur la tablette : HTTPS et notifications ;
+   - **sans nom de domaine, avec une autorité locale** : HTTPS et notifications aussi, voir
+     [ci-dessous](#https-sans-nom-de-domaine) ;
+   - **sans rien installer sur les téléphones** : dans `/etc/savepoints/todo.env`, mettre
+     `SAVEPOINTS_PUBLIC_PORT=80` et `SAVEPOINTS_PLAIN_HTTP=1`, puis
+     `sudo systemctl restart savepoints-todo`. L'app s'ouvre sur `http://raspberry.local`, sans
+     notifications, et la clé du téléphone circule en clair sur le réseau de la maison.
+4. Appairer un téléphone : `cd ~/savepoints/apps/todo/server && python3 -m savepoints_todo pair`
+   affiche un QR code sur l'écran.
+
+L'écran s'éteint après 10 minutes sans toucher (`KIOSK_IDLE`, en secondes). Il se rallume quand une
+routine commence, et reste allumé tant qu'elle a des tâches à faire.
+
+### HTTPS sans nom de domaine
+
+`sudo sh ~/savepoints/apps/todo/deploy/local-ca.sh` crée une autorité de certification, signe le
+certificat de `SAVEPOINTS_HOST` pour dix ans, puis détruit la clé de l'autorité : elle ne peut plus
+rien signer d'autre. Un certificat auto-signé seul ne suffirait pas : Chrome y refuse les notifications.
+
+Sur chaque téléphone Android :
+1. Dans l'heure qui suit, ouvrir `http://raspberry.local:8000/savepoints-ca.crt` pour télécharger
+   l'autorité. Pour un autre téléphone plus tard, relancer le script : il la repartage une heure.
+2. Dans les réglages d'Android, chercher « certificat CA », choisir d'installer un certificat CA, puis
+   le fichier téléchargé.
+3. Appairer le téléphone avec un nouveau QR code.
+
+Si `SAVEPOINTS_HOST` change : `sudo rm -r /etc/savepoints/ca`, relancer le script, et réinstaller
+l'autorité sur les téléphones.
+
 ## Quand un téléphone n'arrive pas à joindre la tablette
 
 - `ERR_ADDRESS_UNREACHABLE` alors que l'écran de la tablette marche : l'écran est servi par la

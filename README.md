@@ -10,7 +10,7 @@ Des petits outils faits maison pour aider un enfant au quotidien. Ils ont été 
 
 | Outil | Ce qu'il fait | État |
 |---|---|---|
-| [**Todo à mascotte**](apps/todo) | Les routines et les tâches de l'enfant sur la tablette du salon. Une mascotte réagit à ce qui est fait, et des bonus remplissent une cagnotte d'étoiles. Les parents gèrent tout depuis une petite app sur leur téléphone. | En service à la maison |
+| [**Todo à mascotte**](apps/todo) | Les routines et les tâches de chaque enfant sur l'écran du salon (tablette ou Raspberry Pi). Une mascotte réagit à ce qui est fait, et des bonus remplissent une cagnotte d'étoiles. Les parents gèrent tout depuis une petite app sur leur téléphone. | En service à la maison |
 
 D'autres outils viendront s'ajouter dans `apps/`.
 
@@ -43,6 +43,7 @@ packages/
 
 - Essayer le todo sur son ordinateur : voir [L'essayer sur son ordinateur](apps/todo/README.md#lessayer-sur-son-ordinateur).
 - L'installer sur une tablette : voir [L'installer sur une tablette](apps/todo/README.md#linstaller-sur-une-tablette).
+- L'installer sur un Raspberry Pi avec un écran tactile : voir [L'installer sur un Raspberry Pi](apps/todo/README.md#linstaller-sur-un-raspberry-pi).
 - La suite (faire tourner Savepoints sur une tablette Android ou Linux) : voir [TODO.md](apps/todo/TODO.md).
 
 ## Licences tierces
