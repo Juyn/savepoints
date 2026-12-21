@@ -48,6 +48,14 @@ est fait. Les parents ont une petite app sur leur téléphone pour tout régler 
   vide est cachée ; les jours passés ne sont pas réécrits.
 - Nom et couleur de la mascotte.
 
+**Plusieurs enfants**
+- On ajoute un enfant dans l'app des parents : Réglages › « Ajouter un enfant ». Un bouton par
+  prénom apparaît alors en haut de l'écran et de l'app.
+- Chaque enfant a ses routines, ses bonus, ses étoiles et sa mascotte. Les vacances, la nuit et son
+  code, et les téléphones appairés sont communs.
+- Les données du premier enfant et de la famille sont dans `todo.sqlite3`, celles des suivants dans
+  `child-2.sqlite3`, `child-3.sqlite3`… : une sauvegarde doit prendre tous ces fichiers.
+
 ## Comment c'est fait
 
 ```
@@ -154,7 +162,7 @@ apps/todo/dev.sh                    # heure réelle
 apps/todo/dev.sh 2026-12-14T07:20   # heure simulée : un lundi, pendant le créneau du matin
 ```
 
-- Vue tablette : http://127.0.0.1:8180 (le script affiche le lien complet)
+- Écran : http://127.0.0.1:8181/kiosk/index.html
 - App parents : http://localhost:8190 (le script affiche un lien d'appairage)
 - Terrain de jeu de la mascotte : http://127.0.0.1:8180/mascot.html?api=http://127.0.0.1:8181
 - Données dans `/tmp/savepoints-dev` : supprimer le dossier pour repartir de zéro.

@@ -6,6 +6,10 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 main { max-width: 640px; margin: 0 auto; padding: 12px 12px 24px; display: grid; gap: 12px; }
+#children { max-width: 640px; margin: 0 auto; padding: 12px 12px 0; }
+#children[hidden] { display: none; }
+#children button { flex: 1; font-weight: 600; }
+#children button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 h1 { font-size: 26px; margin: 0 0 12px; }
 h2 { font-size: 19px; margin: 0; }
 .card { background: var(--card); border-radius: 18px; padding: 16px; box-shadow: 0 1px 3px #1d173314; }

@@ -20,7 +20,7 @@ function loadScript(src) {
   });
 }
 
-export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () => {} } = {}) {
+export function mount(root, { api = 'http://127.0.0.1:8081', child = 1, onSlotStart = () => {} } = {}) {
   const css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = `${api}/kiosk/todo-view.css`;
@@ -74,7 +74,7 @@ export function mount(root, { api = 'http://127.0.0.1:8081', onSlotStart = () =>
   // ------------------------------------------------------------ data
 
   async function call(path, method = 'GET') {
-    const r = await fetch(api + path, { method, cache: 'no-store' });
+    const r = await fetch(`${api}${path}?child=${child}`, { method, cache: 'no-store' });
     if (!r.ok) throw new Error(`${r.status} ${path}`);
     return r.json();
   }

@@ -14,7 +14,7 @@
   box-sizing: border-box;
   padding: 24px;
   color: var(--sp-ink);
-  font-family: "Baloo 2", "Nunito", system-ui, sans-serif;
+  font-family: "Baloo 2", "Nunito", "Quicksand", system-ui, sans-serif;
   -webkit-user-select: none;
   user-select: none;
 }

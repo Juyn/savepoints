@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the whole todo locally, without the tablet:
 #   - parents' app:  http://localhost:8190   (Chrome: installable, push notifications work on localhost)
-#   - kiosk view:    http://127.0.0.1:8180   (the tablet's screen, in a harness)
+#   - kiosk view:    http://127.0.0.1:8181/kiosk/index.html   (the screen of the house)
 # Ports differ from the tablet's (8080/8081) so it runs next to other local stacks;
 # override with SAVEPOINTS_DEV_HTTP_PORT, SAVEPOINTS_LOCAL_PORT, KIOSK_DEV_PORT.
 # Usage: apps/todo/dev.sh [YYYY-MM-DDTHH:MM]   optional fake clock, e.g. 2026-12-14T07:20 to see the morning slot
@@ -23,7 +23,7 @@ trap 'kill $(jobs -p) 2>/dev/null' INT TERM EXIT
 sleep 1.5
 curl -fsS -o /dev/null http://127.0.0.1:$SAVEPOINTS_LOCAL_PORT/healthz || { echo "The server did not start (port $SAVEPOINTS_LOCAL_PORT or $SAVEPOINTS_DEV_HTTP_PORT already in use?)"; exit 1; }
 echo
-echo "  Tablette (vue Todo) : http://127.0.0.1:$KIOSK_DEV_PORT/?api=http://127.0.0.1:$SAVEPOINTS_LOCAL_PORT"
+echo "  Écran (vue Todo)    : http://127.0.0.1:$SAVEPOINTS_LOCAL_PORT/kiosk/index.html"
 echo "  Appli parents       : http://localhost:$SAVEPOINTS_DEV_HTTP_PORT"
 PAIRED=$(python3 -c "import sqlite3,sys;print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM devices WHERE revoked_at IS NULL').fetchone()[0])" "$SAVEPOINTS_DATA/todo.sqlite3")
 if [ "$PAIRED" = 0 ]; then

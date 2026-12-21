@@ -41,7 +41,11 @@ def data_dir() -> Path:
 
 def open_db() -> Database:
     db = Database(data_dir() / "todo.sqlite3")
-    seed(db)
+    for f in sorted(data_dir().glob("child-*.sqlite3")):
+        if f.stem[6:].isdigit():
+            db.open_child(int(f.stem[6:]))
+    for child in db.children.values():
+        seed(child)
     return db
 
 
@@ -55,7 +59,6 @@ def cmd_serve(args) -> int:
     db = open_db()
     vapid = Vapid.load_or_create(data_dir() / "vapid.pem", env("SAVEPOINTS_VAPID_SUBJECT", "mailto:admin@localhost"))
     notifier = Notifier(db, vapid)
-    voice = Voice(db, lambda now: voice_context(db, now))
     host = env("SAVEPOINTS_HOST", "localhost")
     public_port = int(env("SAVEPOINTS_PUBLIC_PORT", "443"))
     dev_port = env("SAVEPOINTS_DEV_HTTP_PORT")
@@ -69,7 +72,7 @@ def cmd_serve(args) -> int:
         db, public_url=public_url,
         static_pwa=APP_ROOT / "pwa", static_kiosk=APP_ROOT / "kiosk", static_vendor=REPO_ROOT / "packages/web-vendor",
         kiosk_origins=[o.strip() for o in env("SAVEPOINTS_KIOSK_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080").split(",")],
-        vapid=vapid, notifier=notifier, voice=voice,
+        vapid=vapid, notifier=notifier, new_voice=lambda child: Voice(child, lambda now: voice_context(child, now)),
     )
     serve(app, "127.0.0.1", int(env("SAVEPOINTS_LOCAL_PORT", "8081")), local=True)
     cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
@@ -84,7 +87,8 @@ def cmd_serve(args) -> int:
         # also the first start on the tablet, before the certificate exists: the tablet view works
         logging.warning("no TLS certificate: the parents' app is disabled (SAVEPOINTS_TLS_CERT / SAVEPOINTS_TLS_KEY)")
     notifier.start()
-    voice.start()
+    for voice in app.voices.values():
+        voice.start()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
