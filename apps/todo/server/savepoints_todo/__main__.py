@@ -62,12 +62,16 @@ def cmd_serve(args) -> int:
     host = env("SAVEPOINTS_HOST", "localhost")
     public_port = int(env("SAVEPOINTS_PUBLIC_PORT", "443"))
     dev_port = env("SAVEPOINTS_DEV_HTTP_PORT")
+    cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
+    tls = bool(cert and key and Path(cert).is_file() and Path(key).is_file())
+    plain = not tls and env("SAVEPOINTS_PLAIN_HTTP") == "1"
     if dev_port:
         # Local testing only: browsers treat http://localhost as secure, so the PWA, its service
         # worker and push notifications work without a certificate. Bound to the loopback.
         public_url = f"http://localhost:{dev_port}"
     else:
-        public_url = f"https://{host}" + ("" if public_port == 443 else f":{public_port}")
+        scheme, default_port = ("http", 80) if plain else ("https", 443)
+        public_url = f"{scheme}://{host}" + ("" if public_port == default_port else f":{public_port}")
     app = App(
         db, public_url=public_url,
         static_pwa=APP_ROOT / "pwa", static_kiosk=APP_ROOT / "kiosk", static_vendor=REPO_ROOT / "packages/web-vendor",
@@ -75,14 +79,15 @@ def cmd_serve(args) -> int:
         vapid=vapid, notifier=notifier, new_voice=lambda child: Voice(child, lambda now: voice_context(child, now)),
     )
     serve(app, "127.0.0.1", int(env("SAVEPOINTS_LOCAL_PORT", "8081")), local=True)
-    cert, key = env("SAVEPOINTS_TLS_CERT"), env("SAVEPOINTS_TLS_KEY")
     if dev_port:
         serve(app, "127.0.0.1", int(dev_port), local=False)
-    elif cert and key and Path(cert).is_file() and Path(key).is_file():
+    elif tls:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(cert, key)
         serve(app, env("SAVEPOINTS_PUBLIC_BIND", "0.0.0.0"), public_port, local=False, ssl_context=ctx)
+    elif plain:
+        serve(app, env("SAVEPOINTS_PUBLIC_BIND", "0.0.0.0"), public_port, local=False)
     else:
         # also the first start on the tablet, before the certificate exists: the tablet view works
         logging.warning("no TLS certificate: the parents' app is disabled (SAVEPOINTS_TLS_CERT / SAVEPOINTS_TLS_KEY)")

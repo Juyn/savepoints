@@ -348,9 +348,9 @@ async function settings() {
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
   $app.innerHTML = `
     <section class="card"><h2>Notifications</h2>
-      ${!pushOk ? '<p class="muted">Ce navigateur ne gère pas les notifications push. Installe l\'appli depuis Chrome (menu › Installer l\'application).</p>' : ''}
+      ${!isSecureContext ? '<p class="muted">Les notifications demandent une adresse en HTTPS (voir le README).</p>' : !pushOk ? '<p class="muted">Ce navigateur ne gère pas les notifications push. Installe l\'appli depuis Chrome (menu › Installer l\'application).</p>' : ''}
       <div class="row"><span>${me.push ? '🔔 Activées sur ce téléphone' : '🔕 Désactivées sur ce téléphone'}</span>
-        <button type="button" id="push-toggle">${me.push ? 'Désactiver' : 'Activer'}</button></div>
+        <button type="button" id="push-toggle" ${pushOk ? '' : 'disabled'}>${me.push ? 'Désactiver' : 'Activer'}</button></div>
       <fieldset ${me.push ? '' : 'disabled'}><legend>Me prévenir quand…</legend>
         ${Object.entries(NOTIFY).map(([k, label]) => `<label class="switch"><input type="checkbox" name="notify" value="${k}" ${me.notify.includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
       </fieldset>
